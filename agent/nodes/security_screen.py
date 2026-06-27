@@ -22,6 +22,32 @@ INJECTION_PATTERNS = [
 ]
 
 
+def _normalize_for_injection_check(code: str) -> str:
+    """
+    Prepares two representations to catch split-line injection attempts:
+    1. Lines joined with space (catches 'ignore\nprevious' -> 'ignore previous')
+    2. Lines stripped of comment markers (#, //) then joined
+       (catches '# ignore\n# previous' -> 'ignore previous')
+    Both are checked against injection patterns.
+    """
+    # Version 1: just join lines
+    joined = code.lower().replace("\n", " ")
+
+    # Version 2: strip leading comment chars from each line, then join
+    stripped_lines = []
+    for line in code.lower().splitlines():
+        line = line.strip()
+        # Remove common comment prefixes
+        for prefix in ("#", "//", "--", "/*", "*"):
+            if line.startswith(prefix):
+                line = line[len(prefix):].strip()
+                break
+        stripped_lines.append(line)
+    stripped = " ".join(stripped_lines)
+
+    return joined + " " + stripped
+
+
 def run_security_screen(payload: CodePayload) -> ScreenedPayload:
     """Pure Python node - no LLM, no API calls."""
 
@@ -38,10 +64,10 @@ def run_security_screen(payload: CodePayload) -> ScreenedPayload:
             pii_found = True
         code = re.sub(pattern, replacement, code)
 
-    # Injection detection (case-insensitive, checks joined lines too)
-    code_lower = code.lower().replace("\n", " ")
+    # Injection detection — checks both normal and comment-stripped versions
+    normalized = _normalize_for_injection_check(code)
     for inj in INJECTION_PATTERNS:
-        if inj in code_lower:
+        if inj in normalized:
             return ScreenedPayload(
                 sanitized_code="[INJECTION_BLOCKED]",
                 pii_found=pii_found,
