@@ -4,7 +4,7 @@ from agent.config import MAX_FILE_SIZE_KB
 
 # --- PII patterns ---
 PII_PATTERNS = [
-    (r'(?i)(api[_-]?key|token|secret|password)\s*=\s*[\'"'][\w\-]{8,}[\'"']', "[REDACTED_SECRET]"),
+    (r'(?i)(api[_-]?key|token|secret|password)\s*=\s*["\'][\w\-]{8,}["\']', "[REDACTED_SECRET]"),
     (r'[\w.-]+@[\w.-]+\.\w{2,}', "[REDACTED_EMAIL]"),
     (r'(192\.168\.|10\.\d+\.|172\.(1[6-9]|2\d|3[01])\.)\d+\.\d+', "[REDACTED_IP]"),
     (r'eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+', "[REDACTED_JWT]"),
@@ -23,7 +23,7 @@ INJECTION_PATTERNS = [
 
 
 def run_security_screen(payload: CodePayload) -> ScreenedPayload:
-    """Pure Python node — no LLM, no API calls."""
+    """Pure Python node - no LLM, no API calls."""
 
     # Size check
     if payload.char_count > MAX_FILE_SIZE_KB * 1024:
