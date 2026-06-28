@@ -75,19 +75,28 @@ async def review_code_repository(
         async for event in runner.run_async(
             user_id=user_id,
             session_id=session_id,
-            new_message=new_message if not invocation_id else None,
+            new_message=new_message,
             invocation_id=invocation_id,
         ):
+            logger.info(f"Event: author={event.author}, interrupted={event.interrupted}, output_type={type(event.output) if event.output else 'None'}, output_preview={str(event.output)[:100] if event.output else ''}")
+            
             # If the node is waiting for human input (HITL interruption)
-            if event.author == "agent" and event.interrupted:
-                logger.info(f"HITL Interruption detected: {event.interrupt_id}")
+            is_interrupted = False
+            if event.content and event.content.parts:
+                for p in event.content.parts:
+                    if p.function_call and p.function_call.name == "adk_request_input":
+                        is_interrupted = True
+                        interrupt_id = p.function_call.id
+                        break
+            
+            if is_interrupted:
+                logger.info(f"HITL Interruption detected: {interrupt_id}")
                 interrupted = True
-                interrupt_id = event.interrupt_id
                 invocation_id = event.invocation_id
                 break
 
             # Capture the final Markdown report output by the report_writer node
-            if event.output and isinstance(event.output, str) and "# SecureReview Report" in event.output:
+            if event.output and isinstance(event.output, str) and "SecureReview Report" in event.output:
                 final_report = event.output
 
         if not interrupted:
@@ -102,7 +111,7 @@ async def review_code_repository(
                     function_response=types.FunctionResponse(
                         name="hitl_response",
                         id=interrupt_id,
-                        response="yes",
+                        response={"result": "yes"},
                     )
                 )
             ],
