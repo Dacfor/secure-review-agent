@@ -12,6 +12,8 @@ class CodePayload(BaseModel):
     raw_code: str
     file_extension: str
     char_count: int
+    error_flag: bool = False
+    error_message: str = ""
 
 
 class ScreenedPayload(BaseModel):
@@ -35,3 +37,9 @@ class ReviewReport(BaseModel):
     approved_by_human: bool
     security_event: bool = False
     escalated: bool = False
+
+
+class HitlDecision(BaseModel):
+    approved_by_human: bool
+    escalated: bool
+

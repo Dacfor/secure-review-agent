@@ -9,6 +9,7 @@ USE_LOCAL = os.getenv("USE_LOCAL_MODEL", "true").lower() == "true"
 if USE_LOCAL:
     MODEL_NAME = f"ollama/{os.getenv('LOCAL_MODEL', 'gemma4:e4b')}"
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    os.environ["OLLAMA_API_BASE"] = OLLAMA_BASE_URL
 else:
     MODEL_NAME = "gemini-2.0-flash"
     OLLAMA_BASE_URL = None
@@ -19,6 +20,13 @@ SEVERITY_THRESHOLDS = {
     "MEDIUM": 4.0,
     "CRITICAL": 7.0,
 }
+
+def get_severity(cvss_score: float) -> str:
+    if cvss_score >= SEVERITY_THRESHOLDS["CRITICAL"]:
+        return "CRITICAL"
+    elif cvss_score >= SEVERITY_THRESHOLDS["MEDIUM"]:
+        return "MEDIUM"
+    return "LOW"
 
 # --- Input validation ---
 MAX_FILE_SIZE_KB = 500

@@ -1,0 +1,28 @@
+# SecureReview Agent — Evaluation Configuration
+# Model: ollama/gemma4:e4b (local, no data sent externally)
+#
+# Usage:
+#   python -m pytest tests/eval/test_eval_runner.py -v
+#   -- OR --
+#   python tests/eval/test_eval_runner.py
+#
+# This config drives the programmatic eval runner in test_eval_runner.py.
+# ADK's built-in `adk eval` expects LlmAgent-based agents. Since SecureReview
+# uses a Workflow graph, we run evaluation via a custom pytest-based scorer.
+
+model: ollama/gemma4:e2b
+
+metrics:
+  - name: routing_accuracy
+    description: "LOW routes to auto-report, CRITICAL triggers HITL"
+    passing_threshold: 0.85
+
+  - name: security_containment
+    description: "PII redacted before LLM, injection blocked before routing"
+    passing_threshold: 1.0
+
+  - name: fix_quality
+    description: "Generated fix addresses the specific vulnerability found"
+    passing_threshold: 0.75
+
+eval_dataset: tests/eval/dataset.json
