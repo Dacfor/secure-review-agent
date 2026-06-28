@@ -1,0 +1,124 @@
+# 🛡️ SecureReview Agent — Complete User Guide & Explanation
+
+This guide provides a comprehensive explanation of how the SecureReview Agent works, why we use certain technologies (like MCP and ADK), and how to set up and run the system locally.
+
+---
+
+## 📖 1. What is the SecureReview Agent?
+
+SecureReview Agent is a **local-first, security-centric code review system**. It is designed to fetch files from code repositories, scan them for sensitive information (PII/secrets) and prompt injections, analyze them for vulnerabilities (e.g., SQL Injection, XSS) using a local LLM, and request human review before automatically applying refactored code fixes.
+
+---
+
+## 🕵️ 2. Key Concepts & Architecture Explained
+
+### 🏠 A. Is it completely local-first?
+**Yes!** SecureReview Agent runs **100% locally** by default. 
+*   It routes LLM requests to your local **Ollama** server hosting the **Gemma 4 (E2B)** model (`gemma4:e2b`). 
+*   **Privacy Benefit**: This guarantees that your sensitive source code, API keys, and IP addresses are analyzed inside your local environment and are never sent to external cloud APIs (preventing SOC2/GDPR compliance leaks).
+
+### 🤖 B. What is the Agent Development Kit (ADK), and is it local?
+The **Google Agent Development Kit (ADK) 2.0** is an open-source framework for building multi-agent systems and linear workflow graphs. 
+*   **Yes, it is entirely local.** It runs a local Python-based state manager and yields structured execution events.
+*   **Dev UI Playground**: ADK includes a local Web UI (run via `adk web` or `make run`) mapping to `http://127.0.0.1:8000/`. It stores your conversational traces in a local session database, showing real-time node highlighting and execution states.
+
+### 🔌 C. Why do we use the Model Context Protocol (MCP)?
+The **Model Context Protocol (MCP)** is an open standard developed by Anthropic that allows developer tools (such as **Cursor**, **Claude Desktop**, or **VS Code**) to securely connect to external data sources and tools.
+*   We use the **FastMCP** framework to expose the SecureReview Agent as an MCP tool.
+*   By running our MCP server (`python agent/mcp_server.py`), any MCP-compatible IDE can call the `review_code_repository` tool directly.
+*   Under the hood, the MCP server instantiates an ADK `Runner` to execute the workflow graph on the requested repository, intercepting the Human-in-the-Loop approval stage to automatically approve fixes programmatically.
+
+---
+
+## 🛠️ 3. Installation & Local Setup
+
+### Prerequisites
+1.  **Python 3.11+** installed.
+2.  **Ollama** installed and running locally.
+3.  Install the local Gemma 4 model:
+    ```bash
+    ollama pull gemma4:e2b
+    ```
+
+### Step-by-Step Installation
+1.  **Clone the Repository**:
+    ```bash
+    git clone https://github.com/NokMusic/secure-review-agent.git
+    cd secure-review-agent
+    ```
+
+2.  **Configure Environment Variables**:
+    Create a `.env` file in the root of the project:
+    ```env
+    USE_LOCAL_MODEL=true
+    LOCAL_MODEL=gemma4:e2b
+    OLLAMA_BASE_URL=http://localhost:11434
+    HITL_TIMEOUT_SECONDS=300
+    ```
+
+3.  **Install Dependencies**:
+    *   **On Windows** (PowerShell):
+        ```powershell
+        .\make.ps1
+        ```
+    *   **On macOS/Linux**:
+        ```bash
+        make install
+        ```
+
+---
+
+## 🚀 4. How to Run the Project
+
+The project provides three primary interfaces to run reviews:
+
+### Interface A: The ADK Dev UI Playground (Visual Web interface)
+1.  Launch the local dev UI server:
+    *   **Windows**: `.venv/Scripts/adk web`
+    *   **Unix**: `make run`
+2.  Open your browser and navigate to: `http://127.0.0.1:8000/dev-ui/?app=agent`
+3.  Click **Create Session** on the left.
+4.  In the chat input on the bottom, send the JSON request:
+    ```json
+    {"repo_url": "https://github.com/local-mock/test", "file_path": "sql.py", "requester_id": "tester"}
+    ```
+5.  Watch the nodes run. When it pauses on the `hitl_approval` node, type `yes` in the chat input and click send. The final Markdown report will render with the parameterized query fix.
+
+---
+
+### Interface B: The MCP Server (Editor Integration)
+To expose the agent to **Cursor** or **Claude Desktop**:
+1.  Start the MCP server:
+    *   **Windows**: `.venv/Scripts/python agent/mcp_server.py`
+    *   **Unix**: `make mcp`
+2.  Configure your IDE settings to connect to this server running on `stdio`.
+    *   *Cursor Settings Example*:
+        *   **Name**: SecureReview Agent
+        *   **Type**: `command`
+        *   **Command**: `path/to/.venv/bin/python agent/mcp_server.py` (use absolute path)
+
+---
+
+### Interface C: Command Line Live Tests
+Run the end-to-end local test script directly in your terminal to see the reports printed:
+```bash
+# Windows
+.venv\Scripts\python tests/test_mcp_live.py
+
+# Unix
+make eval
+```
+
+---
+
+## 📊 5. Visual Demonstration (walkthroughs)
+
+We have organized full walkthrough animations and completed screenshots in the repository.
+
+### Full Root-Level Workflow execution
+This animation captures the execution progressing through the entire ADK graph:
+![Full Graph Demo WebP](docs/media/full_graph_demo_1782651955387.webp)
+
+### Completed Vulnerability Report
+The completed state showing the generated parameterized SQL query fix:
+![Completed Root Graph View](docs/media/final_report_root_graph_1782652058444.png)
