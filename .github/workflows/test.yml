@@ -1,4 +1,4 @@
-name: CI
+name: Unit Tests
 
 on:
   push:
@@ -29,6 +29,6 @@ jobs:
         uv pip install --system -r requirements.txt
         uv pip install --system pytest pytest-asyncio pyyaml mcp pydantic-settings
 
-    - name: Run Pytest Test Suite
+    - name: Run Pytest Unit Tests
       run: |
         pytest tests/ -v

@@ -23,6 +23,16 @@ Traditional code review tools send your source code to external APIs. SecureRevi
 
 ---
 
+## 📊 Visual Walkthrough (Playground Demo)
+
+### 🎥 Live Workflow Graph Execution (Full View)
+![Full Graph Demo WebP](docs/media/full_graph_demo_1782651955387.webp)
+
+### 📸 Completed Vulnerability Review Report
+![Completed Root Graph View](docs/media/final_report_root_graph_1782652058444.png)
+
+---
+
 ## Architecture
 
 ```
@@ -121,12 +131,15 @@ make eval
 Additional documentation is available for developers:
 *   [ARCHITECTURE.md](file:///d:/Capston_project/secure-review-agent/ARCHITECTURE.md): Technical details on graph nodes, regex patterns used in `security_screen`, and the HITL timeout logic.
 *   [CONTRIBUTING.md](file:///d:/Capston_project/secure-review-agent/CONTRIBUTING.md): Onboarding guide, coding standards, Pydantic schemas, and local test setup instructions.
+*   [DEPLOYMENT.md](file:///d:/Capston_project/secure-review-agent/DEPLOYMENT.md): Step-by-step guide to dockerizing and deploying the agent web/MCP server to Google Cloud Run.
 *   [Makefile](file:///d:/Capston_project/secure-review-agent/Makefile): Unix shortcuts for setup, testing, running playground, and launching the MCP server.
 
 ---
 
 ## 🚀 CI/CD
-A GitHub Actions workflow is configured in [.github/workflows/ci.yml](file:///d:/Capston_project/secure-review-agent/.github/workflows/ci.yml) to automatically run linting and the 60-test pytest suite on all pushes to the `main` branch.
+Two separate GitHub Actions workflows are configured:
+*   [.github/workflows/test.yml](file:///d:/Capston_project/secure-review-agent/.github/workflows/test.yml): Runs the full 60-test pytest unit/integration test suite.
+*   [.github/workflows/eval.yml](file:///d:/Capston_project/secure-review-agent/.github/workflows/eval.yml): Evaluates agent accuracy against our dataset scorecard automatically.
 
 ---
 
