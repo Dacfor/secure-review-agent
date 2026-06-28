@@ -95,10 +95,38 @@ uv pip install -r requirements.txt
 uvx adk web
 ```
 
+### Run MCP Server
+You can run the SecureReview Agent as a standard MCP Server (Model Context Protocol) to expose the code review tool directly to Cursor, Claude Desktop, or other editors:
+```bash
+python agent/mcp_server.py
+# Or on Unix
+make mcp
+```
+
 ### Run Tests
 ```bash
+# Run unit tests
 pytest tests/ -v
+
+# Run evaluation scorecard
+python -m tests.eval.test_eval_runner
+# Or on Unix
+make eval
 ```
+
+---
+
+## 🛠️ Developer Documentation
+
+Additional documentation is available for developers:
+*   [ARCHITECTURE.md](file:///d:/Capston_project/secure-review-agent/ARCHITECTURE.md): Technical details on graph nodes, regex patterns used in `security_screen`, and the HITL timeout logic.
+*   [CONTRIBUTING.md](file:///d:/Capston_project/secure-review-agent/CONTRIBUTING.md): Onboarding guide, coding standards, Pydantic schemas, and local test setup instructions.
+*   [Makefile](file:///d:/Capston_project/secure-review-agent/Makefile): Unix shortcuts for setup, testing, running playground, and launching the MCP server.
+
+---
+
+## 🚀 CI/CD
+A GitHub Actions workflow is configured in [.github/workflows/ci.yml](file:///d:/Capston_project/secure-review-agent/.github/workflows/ci.yml) to automatically run linting and the 60-test pytest suite on all pushes to the `main` branch.
 
 ---
 
