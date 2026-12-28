@@ -43,7 +43,7 @@ The **Model Context Protocol (MCP)** is an open standard developed by Anthropic 
 ### Step-by-Step Installation
 1.  **Clone the Repository**:
     ```bash
-    git clone https://github.com/NokMusic/secure-review-agent.git
+    git clone https://github.com/Dacfor/secure-review-agent.git
     cd secure-review-agent
     ```
 

@@ -82,7 +82,7 @@ The `hitl_approval` node handles user interaction when critical issues are found
 The project employs a two-tier testing setup:
 
 ### Unit Tests
-Located in [tests/unit/](file:///d:/Capston_project/secure-review-agent/tests/unit/). They mock external network layers and LLM nodes to verify:
+Located in [tests/unit/](tests/unit/). They mock external network layers and LLM nodes to verify:
 *   Redaction correctness in `security_screen` (11 tests).
 *   Correct formatting and badges in `report_writer` (21 tests).
 *   Mock fallback logic in `code_fetcher` (5 tests).
@@ -91,7 +91,7 @@ Located in [tests/unit/](file:///d:/Capston_project/secure-review-agent/tests/un
 *   MCP tool parameters matching (1 test).
 
 ### Programmatic Scorecard Evaluator
-Located in [tests/eval/](file:///d:/Capston_project/secure-review-agent/tests/eval/). It verifies the following metrics against a dataset of 6 edge cases:
+Located in [tests/eval/](tests/eval/). It verifies the following metrics against a dataset of 6 edge cases:
 1.  `routing_accuracy`: Checks that LOW issues go directly to auto-report while CRITICAL issues trigger HITL pauses (passing threshold: 0.85).
 2.  `security_containment`: Verifies that email/IP/API-keys are redacted and injection payloads are blocked before reaching any LLM node (passing threshold: 1.00).
 3.  `fix_quality`: Confirms that fixes are only produced when approved and always contain the `# FIX:` label (passing threshold: 0.75).

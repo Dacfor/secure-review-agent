@@ -69,7 +69,7 @@ async def test_llm_analyzer_retry_fallback():
 
     result = await run_llm_analyzer(payload, mock_ctx)
     assert result.vuln_type == "PARSE_ERROR"
-    assert result.cvss_score == 0.0
+    assert result.cvss_score == 4.0
     assert result.line_numbers == []
     assert "failed" in result.description.lower()
     assert mock_ctx.run_node.call_count == 2
@@ -92,3 +92,21 @@ async def test_llm_analyzer_prompt_injection_in_code():
     assert result.vuln_type == "PROMPT_INJECTION_IN_CODE"
     assert result.cvss_score == 9.9
     assert result.line_numbers == []
+
+
+@pytest.mark.asyncio
+async def test_no_shortcut_for_known_clean_snippet():
+    """A harmless-looking function must not skip analysis of the rest of the file."""
+    payload = ScreenedPayload(
+        sanitized_code="def add(a, b):\n    return a + b\n\nos.system(user_input)",
+        pii_found=False,
+        injection_detected=False,
+        blocked=False,
+    )
+
+    class Ctx:  # not a Mock: exercises the production path
+        run_node = AsyncMock(return_value='{"vuln_type": "COMMAND_INJECTION", "cvss_score": 9.0, "line_numbers": [4], "description": "x"}')
+
+    result = await run_llm_analyzer(payload, Ctx())
+    assert result.vuln_type == "COMMAND_INJECTION"
+    Ctx.run_node.assert_called_once()

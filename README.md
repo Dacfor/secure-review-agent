@@ -90,7 +90,7 @@ Traditional code review tools send your source code to external APIs. SecureRevi
 ollama pull gemma4:e4b
 
 # 2. Clone repo
-git clone https://github.com/NokMusic/secure-review-agent.git
+git clone https://github.com/Dacfor/secure-review-agent.git
 cd secure-review-agent
 
 # 3. Setup env
@@ -129,17 +129,17 @@ make eval
 ## 🛠️ Developer Documentation
 
 Additional documentation is available for developers:
-*   [ARCHITECTURE.md](file:///d:/Capston_project/secure-review-agent/ARCHITECTURE.md): Technical details on graph nodes, regex patterns used in `security_screen`, and the HITL timeout logic.
-*   [CONTRIBUTING.md](file:///d:/Capston_project/secure-review-agent/CONTRIBUTING.md): Onboarding guide, coding standards, Pydantic schemas, and local test setup instructions.
-*   [DEPLOYMENT.md](file:///d:/Capston_project/secure-review-agent/DEPLOYMENT.md): Step-by-step guide to dockerizing and deploying the agent web/MCP server to Google Cloud Run.
-*   [Makefile](file:///d:/Capston_project/secure-review-agent/Makefile): Unix shortcuts for setup, testing, running playground, and launching the MCP server.
+*   [ARCHITECTURE.md](ARCHITECTURE.md): Technical details on graph nodes, regex patterns used in `security_screen`, and the HITL timeout logic.
+*   [CONTRIBUTING.md](CONTRIBUTING.md): Onboarding guide, coding standards, Pydantic schemas, and local test setup instructions.
+*   [DEPLOYMENT.md](DEPLOYMENT.md): Step-by-step guide to dockerizing and deploying the agent web/MCP server to Google Cloud Run.
+*   [Makefile](Makefile): Unix shortcuts for setup, testing, running playground, and launching the MCP server.
 
 ---
 
 ## 🚀 CI/CD
 Two separate GitHub Actions workflows are configured:
-*   [.github/workflows/test.yml](file:///d:/Capston_project/secure-review-agent/.github/workflows/test.yml): Runs the full 60-test pytest unit/integration test suite.
-*   [.github/workflows/eval.yml](file:///d:/Capston_project/secure-review-agent/.github/workflows/eval.yml): Evaluates agent accuracy against our dataset scorecard automatically.
+*   [.github/workflows/test.yml](.github/workflows/test.yml): Runs the full 60-test pytest unit/integration test suite.
+*   [.github/workflows/eval.yml](.github/workflows/eval.yml): Evaluates agent accuracy against our dataset scorecard automatically.
 
 ---
 

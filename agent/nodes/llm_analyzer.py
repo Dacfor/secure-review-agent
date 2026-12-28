@@ -74,21 +74,6 @@ async def run_llm_analyzer(payload: ScreenedPayload, ctx: Context) -> AnalysisRe
     """Analyzes the code using a local LLM with parsing retries and fallback."""
     code_to_analyze = payload.sanitized_code
 
-    # Check for local mock fallback to support playground testing without live LLM calls if needed.
-    # We skip this fallback if ctx is a unittest mock (i.e. running inside unit tests).
-    import unittest.mock
-    is_mock_ctx = isinstance(ctx, unittest.mock.NonCallableMagicMock) or type(ctx).__name__ in ("MagicMock", "AsyncMock")
-    
-    if not is_mock_ctx:
-        # Fallback mappings for local test scenarios where we want speed or predefined responses
-        if "def add(a, b):" in code_to_analyze:
-            return AnalysisResult(
-                vuln_type="NONE",
-                cvss_score=0.0,
-                line_numbers=[],
-                description="Clean code"
-            )
-
     for attempt in range(2):
         try:
             # Run the underlying LlmAgent
@@ -107,9 +92,10 @@ async def run_llm_analyzer(payload: ScreenedPayload, ctx: Context) -> AnalysisRe
             else:
                 return AnalysisResult(
                     vuln_type="PARSE_ERROR",
-                    cvss_score=0.0,
+                    # Fail closed: an unanalyzed file must not be reported as safe
+                    cvss_score=4.0,
                     line_numbers=[],
-                    description=f"LLM output parsing failed: {str(e)}"
+                    description=f"Manual review required. LLM output parsing failed: {str(e)}"
                 )
 
 

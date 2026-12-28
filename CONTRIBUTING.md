@@ -24,8 +24,8 @@ This will set up a virtual environment (`.venv`) and install all required runtim
 
 *   **Python Version**: All files must target Python 3.11+.
 *   **Type Hinting**: Provide complete type annotations for all function arguments and return types.
-*   **Configuration**: Do not hardcode configurations. Always map new settings through [config.py](file:///d:/Capston_project/secure-review-agent/agent/config.py).
-*   **Schema Safety**: All graph nodes exchanging state objects must define matching Pydantic v2 schemas in [schemas.py](file:///d:/Capston_project/secure-review-agent/agent/schemas.py).
+*   **Configuration**: Do not hardcode configurations. Always map new settings through [config.py](agent/config.py).
+*   **Schema Safety**: All graph nodes exchanging state objects must define matching Pydantic v2 schemas in [schemas.py](agent/schemas.py).
 *   **Secrets Isolation**: Never commit `.env` containing local API keys. Use `.env.example` as a template for environment settings.
 
 ---
@@ -34,7 +34,7 @@ This will set up a virtual environment (`.venv`) and install all required runtim
 
 Every new node or pipeline modification must have accompanying unit tests before staging:
 
-*   **Location**: Unit tests must reside in [tests/unit/](file:///d:/Capston_project/secure-review-agent/tests/unit/).
+*   **Location**: Unit tests must reside in [tests/unit/](tests/unit/).
 *   **Mocking**: Never make real network requests or LLM calls in unit tests. Use `unittest.mock` to mock `requests` and `ctx.run_node` responses.
 *   **Test Commands**:
     ```bash
@@ -44,7 +44,7 @@ Every new node or pipeline modification must have accompanying unit tests before
     # Run evaluation scorecard
     python -m tests.eval.test_eval_runner
     ```
-*   **Evaluation Dataset**: If adding a new vulnerability scenario, append the test payload to [dataset.json](file:///d:/Capston_project/secure-review-agent/tests/eval/dataset.json) and run the scorecard to check routing and containment metrics.
+*   **Evaluation Dataset**: If adding a new vulnerability scenario, append the test payload to [dataset.json](tests/eval/dataset.json) and run the scorecard to check routing and containment metrics.
 
 ---
 
