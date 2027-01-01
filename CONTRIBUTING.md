@@ -40,7 +40,7 @@ Every new node or pipeline modification must have accompanying unit tests before
     ```bash
     # Run unit tests
     pytest tests/unit/ -v
-    
+
     # Run evaluation scorecard
     python -m tests.eval.test_eval_runner
     ```

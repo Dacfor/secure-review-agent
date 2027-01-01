@@ -69,4 +69,3 @@ class ReviewReport(BaseModel):
 class HitlDecision(BaseModel):
     approved_by_human: bool
     escalated: bool
-

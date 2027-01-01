@@ -13,12 +13,12 @@ SecureReview Agent is a **local-first, security-centric code review system**. It
 ## 🕵️ 2. Key Concepts & Architecture Explained
 
 ### 🏠 A. Is it completely local-first?
-**Yes!** SecureReview Agent runs **100% locally** by default. 
-*   It routes LLM requests to your local **Ollama** server hosting the **Gemma 4 (E2B)** model (`gemma4:e2b`). 
+**Yes!** SecureReview Agent runs **100% locally** by default.
+*   It routes LLM requests to your local **Ollama** server hosting the **Gemma 4 (E2B)** model (`gemma4:e2b`).
 *   **Privacy Benefit**: This guarantees that your sensitive source code, API keys, and IP addresses are analyzed inside your local environment and are never sent to external cloud APIs (preventing SOC2/GDPR compliance leaks).
 
 ### 🤖 B. What is the Agent Development Kit (ADK), and is it local?
-The **Google Agent Development Kit (ADK) 2.0** is an open-source framework for building multi-agent systems and linear workflow graphs. 
+The **Google Agent Development Kit (ADK) 2.0** is an open-source framework for building multi-agent systems and linear workflow graphs.
 *   **Yes, it is entirely local.** It runs a local Python-based state manager and yields structured execution events.
 *   **Dev UI Playground**: ADK includes a local Web UI (run via `adk web` or `make run`) mapping to `http://127.0.0.1:8000/`. It stores your conversational traces in a local session database, showing real-time node highlighting and execution states.
 

@@ -7,18 +7,11 @@ repos:
       - id: check-yaml
       - id: check-added-large-files
 
-  - repo: https://github.com/psf/black
-    rev: 24.1.1
+  # Same rules as CI and `make lint` (see ruff.toml)
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
     hooks:
-      - id: black
-        language_version: python3
-
-  - repo: https://github.com/pycqa/flake8
-    rev: 7.0.0
-    hooks:
-      - id: flake8
-        additional_dependencies: [flake8-docstrings]
-        args: [--max-line-length=120, --extend-ignore=E203]
+      - id: ruff
 
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.4.0

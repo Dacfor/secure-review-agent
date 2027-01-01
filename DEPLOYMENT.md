@@ -6,7 +6,7 @@ This guide explains how to package and deploy the SecureReview Agent to **Google
 
 ## 1. Cloud Architecture Overview
 
-In a cloud deployment (like Cloud Run), running Ollama/Gemma locally inside the container is discouraged due to cold-start delays, memory limitations, and GPU costs. 
+In a cloud deployment (like Cloud Run), running Ollama/Gemma locally inside the container is discouraged due to cold-start delays, memory limitations, and GPU costs.
 
 Instead, the production deployment is configured to switch LLM backends:
 *   **Vertex AI API**: The ADK native Google models will be used (configured via `.env` setting `USE_LOCAL_MODEL=false`), which requires zero local model hosting and leverages Google's enterprise model infrastructure.

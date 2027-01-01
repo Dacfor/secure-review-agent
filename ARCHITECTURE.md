@@ -13,18 +13,18 @@ graph TD
     START["START Node"] --> IV["input_validator"]
     IV --> CF["code_fetcher"]
     CF --> SS["security_screen"]
-    
+
     SS -->|OK| LA["llm_analyzer (Gemma 4 e2b)"]
     SS -->|BLOCKED| RW["report_writer"]
-    
+
     LA --> SR["severity_router"]
     SR -->|LOW| RW
     SR -->|MEDIUM / CRITICAL| HA["hitl_approval"]
-    
+
     HA -->|Approved: yes| FG["fix_generator (Gemma 4 e2b)"]
     HA -->|Denied / Timeout: no| RW
     HA -->|Escalated: escalate| RW
-    
+
     FG --> RW
     RW --> END["END Node"]
 ```
