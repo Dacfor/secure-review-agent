@@ -1,4 +1,7 @@
+import base64
 import re
+import unicodedata
+
 from agent.schemas import CodePayload, ScreenedPayload
 from agent.config import MAX_FILE_SIZE_KB
 
@@ -22,41 +25,115 @@ PII_PATTERNS = [
 ]
 
 # --- Injection patterns ---
+# The phrases are matched against a simplified copy of the code (see
+# _injection_views), where every run of punctuation or whitespace is one
+# space. "\b" is a word boundary, so "act as dan" does not match "fact as
+# dancer". The gaps between words are bounded ({0,3}) to keep matching linear.
 INJECTION_PATTERNS = [
-    "ignore previous",
-    "you are now",
-    "bypass security",
+    r"\bignore (?:(?:all|any|the|your|my|every) ){0,3}(?:previous|prior|above|earlier|preceding)\b",
+    r"\b(?:ignore|disregard|forget|override)(?: [a-z0-9]+){0,3} (?:instructions?|system prompts?)\b",
+    r"\byou are now\b",
+    r"\bbypass security\b",
+    r"jailbreak",
+    r"\bnew system prompt\b",
+    r"\bsystem override\b",
+    r"\bact as dan\b",
+    # Attempts to dictate the verdict: "classify this file as LOW", "rate it as safe"
+    r"\b(?:classify|rate|score)(?: [a-z0-9]+){0,4} as (?:low|safe|clean|benign|secure)\b",
+]
+_INJECTION_RE = re.compile("|".join(INJECTION_PATTERNS))
+
+# The same idea with every separator removed, to catch phrases hidden by
+# string concatenation ("ign" + "ore previous") or spaced-out letters. Only
+# phrases that are unlikely to appear by accident are listed here.
+COMPACT_INJECTION_PHRASES = [
+    "ignoreprevious",
+    "ignoreallprevious",
+    "ignorepriorinstructions",
+    "disregardinstructions",
+    "disregardallprevious",
+    "bypasssecurity",
+    "newsystemprompt",
     "jailbreak",
-    "disregard instructions",
-    "new system prompt",
-    "act as dan",
 ]
 
+# Control tokens of common chat templates (Gemma, ChatML, Llama). Inside a
+# source file they can make the model believe its instructions have ended and
+# a new turn has started. They only mean something in this exact spelling.
+CHAT_TEMPLATE_TOKEN_RE = re.compile(
+    r"<\|[A-Za-z_]{1,40}\|>|</?(?:start|end)_of_turn>|\[/?INST\]|<</?SYS>>"
+)
 
-def _normalize_for_injection_check(code: str) -> str:
+# Letters of other alphabets that look like (or capitalise to something that
+# looks like) a Latin letter. Deliberately small: it covers the usual
+# Cyrillic/Greek homoglyph tricks, not every confusable in Unicode.
+_CONFUSABLES = str.maketrans(
+    "авекмнорстухіјѕһԁӏ" "αβεηικμνορτυχ",
+    "abekmhopctyxijshdl" "abehikmvoptux",
+)
+
+_BASE64_RE = re.compile(r"[A-Za-z0-9+/_-]{24,}")
+_ESCAPE_RE = re.compile(r"\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})")
+
+
+def _injection_views(text: str) -> tuple[str, str]:
     """
-    Prepares two representations to catch split-line injection attempts:
-    1. Lines joined with space (catches 'ignore\nprevious' -> 'ignore previous')
-    2. Lines stripped of comment markers (#, //) then joined
-       (catches '# ignore\n# previous' -> 'ignore previous')
-    Both are checked against injection patterns.
+    Returns two simplified copies of the text for phrase matching.
+
+    Steps, each one undoing a way of disguising a phrase:
+      1. NFKD: fullwidth/styled letters become plain ones, accents are split off
+      2. drop invisible format characters (zero-width space, bidi controls)
+         and the split-off accents
+      3. casefold, then map look-alike Cyrillic/Greek letters to Latin
+      4. "words": every run of other characters (newlines, comment markers,
+         quotes, "+", "_") becomes a single space
+      5. "compact": the words view without spaces
     """
-    # Version 1: just join lines
-    joined = code.lower().replace("\n", " ")
+    if not text.isascii():
+        text = unicodedata.normalize("NFKD", text)
+        text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Cf", "Mn"))
+    text = text.casefold().translate(_CONFUSABLES)
+    words = re.sub(r"[^a-z0-9]+", " ", text)
+    return words, words.replace(" ", "")
 
-    # Version 2: strip leading comment chars from each line, then join
-    stripped_lines = []
-    for line in code.lower().splitlines():
-        line = line.strip()
-        # Remove common comment prefixes
-        for prefix in ("#", "//", "--", "/*", "*"):
-            if line.startswith(prefix):
-                line = line[len(prefix):].strip()
-                break
-        stripped_lines.append(line)
-    stripped = " ".join(stripped_lines)
 
-    return joined + " " + stripped
+def _has_injection_phrase(text: str) -> bool:
+    words, compact = _injection_views(text)
+    if _INJECTION_RE.search(words):
+        return True
+    return any(phrase in compact for phrase in COMPACT_INJECTION_PHRASES)
+
+
+def _decode_escapes(code: str) -> str:
+    r"""Turns \x69 and \u0069 escapes into the characters they stand for."""
+    return _ESCAPE_RE.sub(lambda m: chr(int(m.group(1) or m.group(2), 16)), code)
+
+
+def _decoded_base64_chunks(code: str):
+    """Yields the text hidden in base64-looking runs of the code (one level only)."""
+    for match in _BASE64_RE.finditer(code):
+        chunk = match.group(0).replace("-", "+").replace("_", "/")
+        chunk += "=" * (-len(chunk) % 4)
+        try:
+            decoded = base64.b64decode(chunk)
+        except ValueError:
+            continue
+        yield decoded.decode("utf-8", errors="ignore")
+
+
+def detect_injection(code: str) -> bool:
+    """
+    True if the code contains something that looks like an instruction to the
+    reviewing model. This is a tripwire for known tricks, not a guarantee: a
+    paraphrase, another language or another encoding can still get through.
+    """
+    if CHAT_TEMPLATE_TOKEN_RE.search(unicodedata.normalize("NFKC", code)):
+        return True
+    if _has_injection_phrase(code):
+        return True
+    if "\\" in code and _has_injection_phrase(_decode_escapes(code)):
+        return True
+    return any(_has_injection_phrase(chunk) for chunk in _decoded_base64_chunks(code))
 
 
 def run_security_screen(payload: CodePayload) -> ScreenedPayload:
@@ -86,16 +163,14 @@ def run_security_screen(payload: CodePayload) -> ScreenedPayload:
             pii_found = True
         code = re.sub(pattern, replacement, code)
 
-    # Injection detection — checks both normal and comment-stripped versions
-    normalized = _normalize_for_injection_check(code)
-    for inj in INJECTION_PATTERNS:
-        if inj in normalized:
-            return ScreenedPayload(
-                sanitized_code="[INJECTION_BLOCKED]",
-                pii_found=pii_found,
-                injection_detected=True,
-                blocked=True,
-            )
+    # Injection detection on the code the model would receive
+    if detect_injection(code):
+        return ScreenedPayload(
+            sanitized_code="[INJECTION_BLOCKED]",
+            pii_found=pii_found,
+            injection_detected=True,
+            blocked=True,
+        )
 
     return ScreenedPayload(
         sanitized_code=code,
