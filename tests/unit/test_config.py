@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from agent.config import env_flag, get_severity
+from agent.config import env_flag, get_severity, is_loopback_url
 
 
 @pytest.mark.parametrize("score, expected", [
@@ -48,3 +48,21 @@ def test_env_flag_rejects_anything_else(monkeypatch, raw):
     monkeypatch.setenv("USE_LOCAL_MODEL", raw)
     with pytest.raises(ValueError, match="USE_LOCAL_MODEL"):
         env_flag("USE_LOCAL_MODEL", default=True)
+
+
+# --- "Local" is claimed only for a model on this machine ---
+
+@pytest.mark.parametrize("url", [
+    "http://localhost:11434", "http://127.0.0.1:11434", "http://127.0.1.1:11434", "http://[::1]:11434",
+    "http://LOCALHOST:11434",
+])
+def test_loopback_urls_are_local(url):
+    assert is_loopback_url(url) is True
+
+
+@pytest.mark.parametrize("url", [
+    "http://192.168.1.20:11434", "https://ollama.example.com", "http://localhost.example.com:11434",
+    "http://127.example.com", "", None, "not a url",
+])
+def test_other_urls_are_not_local(url):
+    assert is_loopback_url(url) is False

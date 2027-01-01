@@ -1,4 +1,7 @@
+import ipaddress
 import os
+from urllib.parse import urlparse
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -35,6 +38,23 @@ if USE_LOCAL:
 else:
     MODEL_NAME = "gemini-2.0-flash"
     OLLAMA_BASE_URL = None
+
+
+def is_loopback_url(url: str | None) -> bool:
+    """True if the URL points at this machine (localhost, 127.x.x.x or ::1)."""
+    host = (urlparse(url or "").hostname or "").lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:  # a host name, e.g. "127.example.com"
+        return False
+
+
+# The report states where the code was analyzed. "Local" is claimed only when
+# Ollama is used and it listens on this machine: an OLLAMA_BASE_URL pointing
+# at another host sends the code over the network just like a cloud API.
+MODEL_IS_LOCAL = USE_LOCAL and is_loopback_url(OLLAMA_BASE_URL)
 
 # --- Security thresholds ---
 SEVERITY_THRESHOLDS = {
