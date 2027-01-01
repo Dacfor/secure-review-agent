@@ -1,23 +1,57 @@
 import base64
 import os
-from urllib.parse import urlparse
+import re
+from urllib.parse import quote, urlparse
 import requests
 from agent.schemas import InputRequest, CodePayload
 from agent.config import ALLOWED_EXTENSIONS, MAX_FILE_SIZE_KB
 
+GITHUB_HOSTS = {"github.com", "www.github.com"}
+# Owner and repository names as GitHub allows them: no slashes, no spaces.
+_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,100}")
+MAX_FILE_PATH_LENGTH = 1024
+
 
 def parse_github_url(url: str) -> tuple[str, str]:
-    """Extract owner and repo from a GitHub URL."""
+    """Extract owner and repo from an https://github.com/<owner>/<repo> URL.
+
+    Anything else is rejected: the owner and repo end up in a request that
+    carries GITHUB_TOKEN, so they must not be attacker-shaped.
+    """
     url_str = str(url)
     parsed = urlparse(url_str)
+    if parsed.scheme != "https" or (parsed.hostname or "").lower() not in GITHUB_HOSTS:
+        raise ValueError("only https://github.com/<owner>/<repo> URLs are supported")
+    if parsed.username or parsed.password or parsed.port:
+        raise ValueError("credentials and ports are not allowed in the repository URL")
     parts = [p for p in parsed.path.split("/") if p]
     if len(parts) < 2:
-        raise ValueError(f"Invalid GitHub URL: {url_str}")
+        raise ValueError("URL must contain both an owner and a repository")
     owner = parts[0]
     repo = parts[1]
     if repo.endswith(".git"):
         repo = repo[:-4]
+    for name in (owner, repo):
+        if not _NAME_RE.fullmatch(name) or name in (".", ".."):
+            raise ValueError("invalid owner or repository name")
     return owner, repo
+
+
+def build_contents_path(file_path: str) -> str:
+    """Validate a repository-relative path and percent-encode it for the API URL.
+
+    Without this, a path such as ``../../../user?x=.py`` is resolved by the HTTP
+    client to a different GitHub API endpoint, called with GITHUB_TOKEN.
+    """
+    if not file_path or len(file_path) > MAX_FILE_PATH_LENGTH:
+        raise ValueError("file path is empty or too long")
+    if "\\" in file_path or any(ord(ch) < 32 or ord(ch) == 127 for ch in file_path):
+        raise ValueError("file path contains backslashes or control characters")
+    segments = file_path.split("/")
+    if any(segment in ("", ".", "..") for segment in segments):
+        raise ValueError("file path must be relative, without empty, '.' or '..' segments")
+    # quote() with no safe characters also neutralises '?', '#' and '%'.
+    return "/".join(quote(segment, safe="") for segment in segments)
 
 
 def fetch_code(request: InputRequest) -> CodePayload:
@@ -120,13 +154,14 @@ def fetch_code(request: InputRequest) -> CodePayload:
 
     try:
         owner, repo = parse_github_url(request.repo_url)
-    except Exception as e:
+        contents_path = build_contents_path(request.file_path)
+    except ValueError as e:
         return CodePayload(
             raw_code="",
             file_extension=ext,
             char_count=0,
             error_flag=True,
-            error_message=f"Failed to parse repository URL: {str(e)}"
+            error_message=f"Invalid request: {e}"
         )
 
     # 3. Prepare GitHub request
@@ -138,7 +173,7 @@ def fetch_code(request: InputRequest) -> CodePayload:
     if token:
         headers["Authorization"] = f"token {token}"
 
-    api_url = f"https://api.github.com/repos/{owner}/{repo}/contents/{request.file_path}"
+    api_url = f"https://api.github.com/repos/{owner}/{repo}/contents/{contents_path}"
 
     try:
         response = requests.get(api_url, headers=headers, timeout=10)

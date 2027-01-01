@@ -1,6 +1,7 @@
 import base64
 from unittest.mock import patch, MagicMock
-from agent.nodes.code_fetcher import fetch_code
+import pytest
+from agent.nodes.code_fetcher import build_contents_path, fetch_code, parse_github_url
 from agent.schemas import InputRequest
 
 
@@ -106,3 +107,66 @@ def test_fetch_code_401_unauthorized():
         assert payload.raw_code == ""
         assert "unauthorized" in payload.error_message.lower()
         mock_get.assert_called_once()
+
+
+# --- Request validation: the request below carries GITHUB_TOKEN ---
+
+
+def _request(repo_url: str, file_path: str) -> InputRequest:
+    return InputRequest(repo_url=repo_url, file_path=file_path, requester_id="user-123")
+
+
+@pytest.mark.parametrize("file_path", [
+    "../../../../user?x=.py",        # climbs out of /repos/<owner>/<repo>/contents/
+    "src/../../../../gists/abc.py",
+    "./main.py",
+    "/etc/passwd.py",
+    "src//main.py",
+    "src\\..\\main.py",
+    "main\n.py",
+])
+def test_fetch_code_rejects_path_traversal(file_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "dummy-token")
+
+    with patch("requests.get") as mock_get:
+        payload = fetch_code(_request("https://github.com/test-owner/test-repo", file_path))
+
+    assert payload.error_flag is True
+    assert "Invalid request" in payload.error_message
+    mock_get.assert_not_called()
+
+
+@pytest.mark.parametrize("repo_url", [
+    "https://evil.example.com/test-owner/test-repo",
+    "https://github.com.evil.example.com/test-owner/test-repo",
+    "https://github.com@evil.example.com/test-owner/test-repo",
+    "https://user:pass@github.com/test-owner/test-repo",
+    "http://github.com/test-owner/test-repo",
+    "https://github.com/test-owner",
+])
+def test_fetch_code_rejects_non_github_urls(repo_url, monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "dummy-token")
+
+    with patch("requests.get") as mock_get:
+        payload = fetch_code(_request(repo_url, "main.py"))
+
+    assert payload.error_flag is True
+    mock_get.assert_not_called()
+
+
+def test_fetch_code_percent_encodes_special_characters():
+    mock_response = MagicMock(status_code=404)
+
+    with patch("requests.get", return_value=mock_response) as mock_get:
+        fetch_code(_request("https://github.com/test-owner/test-repo.git", "src/my file#1?.py"))
+
+    url = mock_get.call_args.args[0]
+    assert url == "https://api.github.com/repos/test-owner/test-repo/contents/src/my%20file%231%3F.py"
+
+
+def test_build_contents_path_keeps_nested_paths():
+    assert build_contents_path("src/app/main.py") == "src/app/main.py"
+
+
+def test_parse_github_url_accepts_www_and_git_suffix():
+    assert parse_github_url("https://www.github.com/Owner/my.repo.git") == ("Owner", "my.repo")
