@@ -234,11 +234,12 @@ class TestReportWriterHumanReview:
         md = format_report(report)
         assert "❌ The reviewer did not approve generating a fix" in md
 
-    def test_status_when_approval_was_never_requested(self):
-        """A clean file is not a refusal: nobody was asked."""
-        md = format_report(_clean_report())
+    @pytest.mark.parametrize("make_report", [_clean_report, _blocked_report])
+    def test_status_when_approval_was_never_requested(self, make_report):
+        """A clean or a blocked file is not a refusal: nobody was asked."""
+        md = format_report(make_report())
         assert "❌" not in md
-        assert "Human approval was not requested" in md
+        assert "Human approval was not requested, because no fix is generated for this result." in md
 
     def test_escalated_status(self):
         md = format_report(_escalated_report())

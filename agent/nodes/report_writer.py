@@ -163,10 +163,8 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
             "(declined, or answered after the timeout)."
         )
     else:
-        lines.append(
-            "➖ Human approval was not requested: it is asked only before generating a fix "
-            "for a MEDIUM or CRITICAL finding."
-        )
+        # LOW findings, blocked files and failed analyses never reach the approval step
+        lines.append("➖ Human approval was not requested, because no fix is generated for this result.")
     lines.append("")
 
     lines.extend(_footer())
