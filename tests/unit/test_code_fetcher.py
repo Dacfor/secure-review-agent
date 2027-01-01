@@ -170,3 +170,26 @@ def test_build_contents_path_keeps_nested_paths():
 
 def test_parse_github_url_accepts_www_and_git_suffix():
     assert parse_github_url("https://www.github.com/Owner/my.repo.git") == ("Owner", "my.repo")
+
+
+# --- Offline demo mode ---
+
+
+def test_demo_owner_is_served_offline():
+    with patch("requests.get") as mock_get:
+        payload = fetch_code(_request("https://github.com/local-mock/test", "sql.py"))
+
+    assert payload.error_flag is False
+    assert "SELECT * FROM users" in payload.raw_code
+    mock_get.assert_not_called()
+
+
+def test_repo_that_merely_contains_the_demo_name_is_fetched_for_real():
+    """'local-mock' used to match anywhere in the URL and shadow real repositories."""
+    mock_response = MagicMock(status_code=404)
+
+    with patch("requests.get", return_value=mock_response) as mock_get:
+        payload = fetch_code(_request("https://github.com/some-user/local-mock-lib", "sql.py"))
+
+    mock_get.assert_called_once()
+    assert payload.error_flag is True
