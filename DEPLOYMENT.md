@@ -1,92 +1,31 @@
-# 🚀 SecureReview Agent — Google Cloud Run Deployment Guide
+# 🚀 SecureReview Agent — Google Cloud Run Deployment Notes
 
-This guide explains how to package and deploy the SecureReview Agent to **Google Cloud Run** to expose code reviews and MCP tool endpoints serverlessly.
-
----
-
-## 1. Cloud Architecture Overview
-
-In a cloud deployment (like Cloud Run), running Ollama/Gemma locally inside the container is discouraged due to cold-start delays, memory limitations, and GPU costs.
-
-Instead, the production deployment is configured to switch LLM backends:
-*   **Vertex AI API**: The ADK native Google models will be used (configured via `.env` setting `USE_LOCAL_MODEL=false`), which requires zero local model hosting and leverages Google's enterprise model infrastructure.
+> **Status: not implemented.** This project has never been deployed to Cloud Run, and the repository contains no `Dockerfile`. An earlier version of this page was written as a step-by-step guide, but it was never run: its container command pointed at an object that does not exist (`agent.mcp_server:mcp.app`), so the container could not start. This page now lists what a cloud deployment would need, so that nobody follows instructions that were not tested.
 
 ---
 
-## 2. Docker Container Configuration
+## 1. What Changes in the Cloud
 
-Create a `Dockerfile` in the root of the project to package the application:
+The project is designed to run on a developer machine next to Ollama. Running Ollama/Gemma inside a Cloud Run container is discouraged due to cold-start delays, memory limitations, and GPU costs, so a cloud deployment would have to use a hosted model:
 
-```dockerfile
-# Use official slim Python runtime
-FROM python:3.11-slim
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    curl \
-    git \
-    && rm -rf /var/lib/apt/lists/*
-
-# Set working directory
-WORKDIR /app
-
-# Copy dependency definitions
-COPY requirements.txt .
-
-# Install dependencies
-RUN pip install --no-cache-dir -r requirements.txt
-RUN pip install --no-cache-dir mcp pydantic-settings gunicorn fastapi uvicorn
-
-# Copy project files
-COPY agent/ ./agent/
-COPY tests/ ./tests/
-COPY README.md ARCHITECTURE.md ./
-
-# Expose default FastAPI port
-EXPOSE 8080
-
-# Run FastAPI app exposing both ADK and MCP API interfaces
-CMD ["uvicorn", "agent.mcp_server:mcp.app", "--host", "0.0.0.0", "--port", "8080"]
-```
+*   Set `USE_LOCAL_MODEL=false`, `GEMINI_MODEL` (a current Gemini model ID) and `GEMINI_API_KEY`.
+*   The code under review, after redaction, is then sent to the Gemini API. The "local-first" property is lost, and the report footer says so.
+*   The configuration has only been written for the Gemini API with an API key. Vertex AI has not been tried.
 
 ---
 
-## 3. Step-by-Step Cloud Deployment
+## 2. What Is Missing
 
-### Step A: Configure Google Cloud CLI
-Initialize the CLI and authenticate with your GCP account:
-```bash
-gcloud init
-gcloud auth login
-```
-
-### Step B: Enable Google Container Registry & Cloud Run APIs
-```bash
-gcloud services enable run.googleapis.com containerregistry.googleapis.com
-```
-
-### Step C: Build and Push Docker Container to GCR
-Build the image locally and push it to your Google Container Registry:
-```bash
-# Tag structure: gcr.io/[PROJECT_ID]/secure-review-agent
-gcloud builds submit --tag gcr.io/my-gcp-project-123/secure-review-agent
-```
-
-### Step D: Deploy to Google Cloud Run
-Deploy the container with environment variables pointing to Vertex AI:
-```bash
-gcloud run deploy secure-review-agent \
-    --image gcr.io/my-gcp-project-123/secure-review-agent \
-    --platform managed \
-    --region us-central1 \
-    --allow-unauthenticated \
-    --set-env-vars USE_LOCAL_MODEL=false,GEMINI_API_KEY=your-api-key-here
-```
+1.  **An HTTP entry point.** The MCP server speaks stdio only (`mcp.run()` in [agent/mcp_server.py](agent/mcp_server.py)), which suits an editor starting it as a local process. Cloud Run needs a process that listens on `$PORT`. FastMCP can serve MCP over HTTP, but this project does not configure or test that.
+2.  **Authentication.** Neither the MCP tool nor the ADK playground has any. A public service would let anyone run reviews with your `GITHUB_TOKEN` and your model quota. Do not deploy with `--allow-unauthenticated`; require Cloud Run IAM authentication or put an authenticating proxy in front.
+3.  **Secret handling.** `GITHUB_TOKEN` and `GEMINI_API_KEY` should come from Secret Manager (`--set-secrets`), not from `--set-env-vars`, where they are readable in the service configuration.
+4.  **Sessions that survive a pause.** Human approval pauses the graph. The MCP server keeps each session in memory, so a paused review is lost if the instance is restarted or the answer reaches another instance.
+5.  **A tested container image.** A `Dockerfile` has to be written and built. It only needs `requirements.txt` and the `agent/` package; tests and documentation do not belong in the image.
 
 ---
 
-## 4. Scaling & Production Best Practices
+## 3. If You Try It
 
-1.  **Memory Allocations**: Set container memory limits to at least **2 GiB** to prevent Out-Of-Memory (OOM) exceptions during large code file analysis.
-2.  **IAM Security Roles**: Ensure the Cloud Run service account has `roles/aiplatform.user` (Vertex AI User) if using Vertex AI APIs, or `Secret Manager Secret Accessor` to securely load API credentials.
-3.  **Timeout Limits**: Set the Cloud Run request timeout to **300 seconds** to accommodate multi-agent execution times during complex human-in-the-loop cycles.
+*   Build and run the container locally first, and run a review against the demo repository (`https://github.com/local-mock/test`) before deploying anything.
+*   Keep the service private (point 2) and check in the Cloud Run logs that no source code is logged.
+*   Update this page with the commands you actually ran.
