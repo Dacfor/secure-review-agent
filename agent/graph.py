@@ -25,6 +25,17 @@ def severity_router(cvss_score: float) -> str:
     return get_severity(cvss_score)
 
 
+# State written by one review. A session (one playground chat) can run many
+# reviews, so every key is cleared when a new request starts.
+PER_REVIEW_STATE_KEYS = (
+    "screened_payload",
+    "analysis_result",
+    "hitl_decision",
+    "fixed_code",
+    "review_report",
+)
+
+
 # --- Workflow Graph Nodes ---
 
 @node(name="input_validator")
@@ -33,6 +44,10 @@ def input_validator_node(node_input: InputRequest, ctx: Context) -> InputRequest
     ext = os.path.splitext(node_input.file_path)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise ValueError(f"Extension '{ext}' not allowed. Allowed: {ALLOWED_EXTENSIONS}")
+    # Start from a clean slate: an approval or a fix from a previous review in
+    # the same session must never be attributed to this file.
+    for key in PER_REVIEW_STATE_KEYS:
+        ctx.state[key] = None
     ctx.state["requester_id"] = node_input.requester_id
     return node_input
 
@@ -151,7 +166,7 @@ def report_writer_node(ctx: Context) -> str:
         approved = False
         escalated = False
 
-    fix_suggestion = ctx.state.get("fixed_code", "")
+    fix_suggestion = ctx.state.get("fixed_code") or ""
 
     security_event = severity == "CRITICAL" or analysis.vuln_type == "PROMPT_INJECTION_IN_CODE"
 

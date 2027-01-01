@@ -140,3 +140,46 @@ async def test_hitl_approval_timeout_by_resume(dummy_analysis):
     assert isinstance(yielded[0], HitlDecision)
     assert yielded[0].approved_by_human is False
     assert yielded[0].escalated is False
+
+
+@pytest.mark.asyncio
+async def test_hitl_approval_restarts_clock_when_asking(dummy_analysis):
+    """A start time left over from an earlier review must not count against this one."""
+    mock_ctx = MagicMock()
+    mock_ctx.node_path = "test_node"
+    start_time_key = f"hitl_start_time:{mock_ctx.node_path}"
+    stale = time.time() - (HITL_TIMEOUT_SECONDS * 10)
+
+    mock_ctx.resume_inputs = {}
+    mock_ctx.state = {start_time_key: stale}
+
+    yielded = [item async for item in run_hitl_approval(dummy_analysis, mock_ctx)]
+
+    assert isinstance(yielded[0], RequestInput)
+    assert mock_ctx.state[start_time_key] > stale
+
+
+@pytest.mark.asyncio
+async def test_hitl_approval_without_start_time_is_denied(dummy_analysis):
+    """An answer that cannot be matched to a question is not an approval."""
+    mock_ctx = MagicMock()
+    mock_ctx.node_path = "test_node"
+    mock_ctx.resume_inputs = {f"hitl:{mock_ctx.node_path}": "yes"}
+    mock_ctx.state = {}
+
+    yielded = [item async for item in run_hitl_approval(dummy_analysis, mock_ctx)]
+
+    assert yielded == [HitlDecision(approved_by_human=False, escalated=False)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["y", "YES!", "yes please", "approve", "true", "", "yes\nno"])
+async def test_hitl_approval_only_exact_yes_approves(dummy_analysis, answer):
+    mock_ctx = MagicMock()
+    mock_ctx.node_path = "test_node"
+    mock_ctx.resume_inputs = {f"hitl:{mock_ctx.node_path}": answer}
+    mock_ctx.state = {f"hitl_start_time:{mock_ctx.node_path}": time.time()}
+
+    yielded = [item async for item in run_hitl_approval(dummy_analysis, mock_ctx)]
+
+    assert yielded[0].approved_by_human is False
