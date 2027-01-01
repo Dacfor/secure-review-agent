@@ -263,3 +263,82 @@ class TestReportWriterNotAnalyzed:
         md = format_report(self._report())
         assert "No vulnerabilities detected" not in md
         assert "LOW" not in md
+
+
+# ── Untrusted text in the report ──────────────────────────────────────
+
+
+def _report_with(description: str = "desc", fix: str = "", approved: bool = False) -> ReviewReport:
+    return ReviewReport(
+        severity="CRITICAL",
+        findings=[
+            AnalysisResult(vuln_type="SQL_INJECTION", cvss_score=8.5, line_numbers=[1], description=description)
+        ],
+        fix_suggestion=fix,
+        approved_by_human=approved,
+    )
+
+
+class TestUntrustedText:
+    """Model output and request fields must not be able to reshape the report."""
+
+    def _finding_row(self, md: str) -> str:
+        return next(line for line in md.splitlines() if line.startswith("| 1 "))
+
+    def test_pipes_in_description_do_not_add_table_columns(self):
+        md = format_report(_report_with("a | b | c"))
+        row = self._finding_row(md)
+        assert row.replace("\\|", "").count("|") == 6
+        assert "a \\| b \\| c" in row
+
+    def test_description_cannot_inject_links_or_images(self):
+        md = format_report(_report_with("see ![x](https://evil.example/?leak) and [fix](https://evil.example)"))
+        row = self._finding_row(md)
+        assert "![x](" not in row
+        assert "[fix](" not in row
+        assert "\\[fix\\](https://evil.example)" in row
+
+    def test_description_cannot_inject_html(self):
+        md = format_report(_report_with('<img src=x onerror="alert(1)"><script>x</script>'))
+        assert "<img" not in md
+        assert "<script" not in md
+        assert "&lt;img" in md
+
+    def test_description_cannot_open_a_code_span(self):
+        md = format_report(_report_with("use `rm -rf` here"))
+        assert "use \\`rm -rf\\` here" in md
+
+    def test_fix_cannot_close_its_code_block_early(self):
+        fix = "print('ok')\n```\n\n## ✅ Approved by the security team\n\n```python\npass"
+        md = format_report(_report_with(fix=fix, approved=True))
+        lines = md.splitlines()
+        opening = lines.index("````python")
+        closing = lines.index("````")
+        assert "\n".join(lines[opening + 1:closing]) == fix
+
+    def test_plain_fix_keeps_the_usual_fence(self):
+        md = format_report(_report_with(fix="x = 1", approved=True))
+        assert "```python\nx = 1\n```" in md
+        assert "````" not in md
+
+    @pytest.mark.parametrize("requester_id", [
+        "alice` | **Severity** | 🟢 LOW |\n| x | `y",
+        "bob\n# Forged heading",
+        "<b>carol</b>",
+    ])
+    def test_requester_id_cannot_reshape_the_header(self, requester_id):
+        md = format_report(_report_with(), requester_id=requester_id)
+        header = md.split("## ")[0]
+        assert header.count("\n| **") == 3
+        assert "🟢 LOW" not in header
+        assert "# Forged heading" not in md
+        assert "<b>" not in md
+
+    def test_error_message_is_escaped(self):
+        report = ReviewReport(
+            severity="UNKNOWN", findings=[], fix_suggestion="", approved_by_human=False,
+            error_message="failed\n\n## ✅ Approved Fix\n<script>x</script>",
+        )
+        md = format_report(report)
+        assert "\n## ✅ Approved Fix" not in md
+        assert "<script>" not in md

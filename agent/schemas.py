@@ -7,8 +7,9 @@ MAX_DESCRIPTION_LENGTH = 1000
 
 class InputRequest(BaseModel):
     repo_url: HttpUrl
-    file_path: str
-    requester_id: str
+    file_path: str = Field(min_length=1, max_length=1024)
+    # Shown in the report and in the logs: a short identifier, not free text.
+    requester_id: str = Field(pattern=r"^[A-Za-z0-9._@-]{1,64}$")
 
 
 class CodePayload(BaseModel):

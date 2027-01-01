@@ -5,6 +5,8 @@ Input:  ReviewReport schema
 Output: str (formatted Markdown report)
 """
 
+import html
+import re
 from datetime import datetime, timezone
 from agent.schemas import ReviewReport
 
@@ -16,6 +18,30 @@ SEVERITY_BADGES = {
     "CRITICAL": "🔴 CRITICAL",
     "UNKNOWN": "⚪ NOT ANALYZED",
 }
+
+
+# --- Untrusted text ---
+# The description comes from the model (which read attacker-controlled code),
+# the requester id from the request. Written as-is they could break the table
+# or add links, images and HTML to a report that people trust.
+
+def _inline(text: str) -> str:
+    """One line of plain text: HTML and the Markdown that builds links, code and tables are escaped."""
+    text = html.escape(" ".join(str(text).split()), quote=False)
+    return re.sub(r"([\\`|\[\]])", r"\\\1", text)
+
+
+def _identifier(text: str) -> str:
+    """A value shown inside a code span: anything but letters, digits and . _ @ - becomes '_'."""
+    return re.sub(r"[^A-Za-z0-9._@-]", "_", str(text))[:64] or "unknown"
+
+
+def _code_block(code: str, language: str = "python") -> list[str]:
+    """A fenced block whose fence is longer than any run of backticks in the code,
+    so the code cannot close the block early and continue as Markdown."""
+    longest_run = max((len(run) for run in re.findall(r"`+", code)), default=0)
+    fence = "`" * max(3, longest_run + 1)
+    return [f"{fence}{language}", code, fence]
 
 
 def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
@@ -37,10 +63,10 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
     # ── Header ──────────────────────────────────────────────────────
     lines.append("# 🛡️ SecureReview Report")
     lines.append("")
-    lines.append(f"| Field | Value |")
-    lines.append(f"|-------|-------|")
+    lines.append("| Field | Value |")
+    lines.append("|-------|-------|")
     lines.append(f"| **Timestamp** | {timestamp} |")
-    lines.append(f"| **Requester** | `{requester_id}` |")
+    lines.append(f"| **Requester** | `{_identifier(requester_id)}` |")
     lines.append(f"| **Severity**  | {badge} |")
     lines.append("")
 
@@ -49,7 +75,7 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
     if report.error_message:
         lines.append("## ❌ Review Not Completed")
         lines.append("")
-        lines.append(f"> The file could not be analyzed: {report.error_message}")
+        lines.append(f"> The file could not be analyzed: {_inline(report.error_message)}")
         lines.append(">")
         lines.append("> No conclusion about the security of this file can be drawn from this report.")
         lines.append("")
@@ -92,7 +118,7 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
                 f"| {finding.vuln_type} "
                 f"| {finding.cvss_score:.1f} "
                 f"| {line_nums} "
-                f"| {finding.description} |"
+                f"| {_inline(finding.description)} |"
             )
     lines.append("")
 
@@ -100,16 +126,12 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
     if report.approved_by_human and report.fix_suggestion:
         lines.append("## ✅ Approved Fix")
         lines.append("")
-        lines.append("```python")
-        lines.append(report.fix_suggestion)
-        lines.append("```")
+        lines.extend(_code_block(report.fix_suggestion))
         lines.append("")
     elif report.fix_suggestion and not report.approved_by_human:
         lines.append("## 🔧 Suggested Fix (not yet approved)")
         lines.append("")
-        lines.append("```python")
-        lines.append(report.fix_suggestion)
-        lines.append("```")
+        lines.extend(_code_block(report.fix_suggestion))
         lines.append("")
 
     # ── Escalation Notice ───────────────────────────────────────────
