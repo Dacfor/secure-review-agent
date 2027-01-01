@@ -83,7 +83,7 @@ The `security_screen` node is a pure Python preprocessing barrier ([agent/nodes/
 | Tag | What is replaced |
 |---|---|
 | `[REDACTED_PRIVATE_KEY]` | PEM private key blocks (`-----BEGIN ... PRIVATE KEY-----`). |
-| `[REDACTED_PASSWORD]` | The password in a URL such as `scheme://user:password@host`. |
+| `[REDACTED_PASSWORD]` | The password in a URL that carries credentials (the part between `user:` and `@host`). |
 | `[REDACTED_SECRET]` | Known key formats whatever the variable is called: AWS access key IDs (`AKIA...`, `ASIA...`), GitHub tokens (`ghp_...`, `github_pat_...`), Google API keys (`AIza...`), `sk-...` keys, Slack tokens (`xox?-...`), `Bearer` tokens. |
 | `[REDACTED_SECRET]` | A quoted value of 4 or more characters given to a name containing `api_key`, `access_key`, `token`, `secret`, `password`, `passwd`, `pwd` or `credential` (assignment, type-annotated assignment, dictionary entry, comparison), and C/C++ `#define` lines with such a name. Only the value is replaced: the name stays, so the analyzer can still report a hardcoded credential. |
 | `[REDACTED_JWT]` | Three-segment tokens starting with `eyJ`. |
