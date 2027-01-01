@@ -193,3 +193,51 @@ def test_repo_that_merely_contains_the_demo_name_is_fetched_for_real():
 
     mock_get.assert_called_once()
     assert payload.error_flag is True
+
+
+# --- Response validation: never analyze something that is not the file ---
+
+
+def _ok_response(**fields) -> MagicMock:
+    response = MagicMock(status_code=200)
+    response.json.return_value = fields
+    return response
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
+@pytest.mark.parametrize("fields, expected", [
+    ({"type": "symlink", "size": 10, "target": "other.py"}, "not a regular file"),
+    ({"type": "submodule", "size": 0}, "not a regular file"),
+    ({"type": "file", "size": 10, "encoding": "none", "content": ""}, "inline"),
+    ({"type": "file", "size": 10}, "inline"),
+    ({"type": "file", "size": 0, "encoding": "base64", "content": ""}, "empty"),
+    ({"type": "file", "size": 4, "encoding": "base64", "content": _b64(b"\xff\xfe\x00\x01")}, "UTF-8"),
+])
+def test_fetch_code_rejects_unusable_content(fields, expected):
+    with patch("requests.get", return_value=_ok_response(**fields)):
+        payload = fetch_code(_request("https://github.com/test-owner/test-repo", "main.py"))
+
+    assert payload.error_flag is True
+    assert expected in payload.error_message
+    assert payload.raw_code == ""
+
+
+def test_error_message_does_not_echo_the_response_body():
+    response = MagicMock(status_code=500, text="<script>alert(1)</script> | injected")
+
+    with patch("requests.get", return_value=response):
+        payload = fetch_code(_request("https://github.com/test-owner/test-repo", "main.py"))
+
+    assert payload.error_flag is True
+    assert "script" not in payload.error_message
+    assert "500" in payload.error_message
+
+
+def test_network_error_does_not_leak_exception_text():
+    with patch("requests.get", side_effect=ConnectionError("https://api.github.com/... token=abc")):
+        payload = fetch_code(_request("https://github.com/test-owner/test-repo", "main.py"))
+
+    assert payload.error_message == "Network error: ConnectionError"

@@ -55,32 +55,31 @@ def build_contents_path(file_path: str) -> str:
     return "/".join(quote(segment, safe="") for segment in segments)
 
 
+def _error(ext: str, message: str) -> CodePayload:
+    """An errored payload: the graph reports it as 'not analyzed'."""
+    return CodePayload(
+        raw_code="",
+        file_extension=ext,
+        char_count=0,
+        error_flag=True,
+        error_message=message,
+    )
+
+
 def fetch_code(request: InputRequest) -> CodePayload:
     """Fetches file content from GitHub using GITHUB_TOKEN."""
     # 1. Check file extension first
     _, ext = os.path.splitext(request.file_path)
     ext = ext.lower()
     if ext not in ALLOWED_EXTENSIONS:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message=f"File extension '{ext}' not in ALLOWED_EXTENSIONS"
-        )
+        return _error(ext, f"File extension '{ext}' not in ALLOWED_EXTENSIONS")
 
     # 2. Validate owner/repo and path
     try:
         owner, repo = parse_github_url(request.repo_url)
         contents_path = build_contents_path(request.file_path)
     except ValueError as e:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message=f"Invalid request: {e}"
-        )
+        return _error(ext, f"Invalid request: {e}")
 
     # 3. Offline demo mode: the reserved owner is served from built-in snippets
     if owner == DEMO_OWNER:
@@ -90,14 +89,14 @@ def fetch_code(request: InputRequest) -> CodePayload:
             file_extension=ext,
             char_count=len(raw_code),
             error_flag=False,
-            error_message=""
+            error_message="",
         )
 
     # 4. Prepare GitHub request
     token = os.getenv("GITHUB_TOKEN")
     headers = {
         "Accept": "application/vnd.github.v3+json",
-        "User-Agent": "SecureReviewAgent"
+        "User-Agent": "SecureReviewAgent",
     }
     if token:
         headers["Authorization"] = f"token {token}"
@@ -107,98 +106,56 @@ def fetch_code(request: InputRequest) -> CodePayload:
     try:
         response = requests.get(api_url, headers=headers, timeout=10)
     except Exception as e:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message=f"Network error: {str(e)}"
-        )
+        # Only the exception type: its text can contain the full request URL.
+        return _error(ext, f"Network error: {type(e).__name__}")
 
+    # The response body is never copied into the error: it is remote-controlled
+    # text that would otherwise end up in the report.
     if response.status_code == 401:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message="Unauthorized (401): Check GITHUB_TOKEN"
-        )
-    elif response.status_code == 404:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message="File not found (404)"
-        )
-    elif response.status_code != 200:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message=f"GitHub API error ({response.status_code}): {response.text}"
-        )
+        return _error(ext, "Unauthorized (401): Check GITHUB_TOKEN")
+    if response.status_code == 404:
+        return _error(ext, "File not found (404)")
+    if response.status_code != 200:
+        return _error(ext, f"GitHub API error ({response.status_code})")
 
     # 5. Parse content
     try:
         data = response.json()
-    except Exception as e:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message=f"Invalid JSON response: {str(e)}"
-        )
+    except Exception:
+        return _error(ext, "Invalid JSON response from GitHub")
 
     # 6. Check type and size
     if isinstance(data, list):
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message="Path points to a directory, not a file"
-        )
+        return _error(ext, "Path points to a directory, not a file")
+    if not isinstance(data, dict) or data.get("type", "file") != "file":
+        return _error(ext, "Path is not a regular file (symlink or submodule)")
 
     size_bytes = data.get("size", 0)
     max_size_bytes = MAX_FILE_SIZE_KB * 1024
-    if size_bytes > max_size_bytes:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message=f"File too large: {size_bytes} bytes > {MAX_FILE_SIZE_KB}KB limit"
-        )
+    if not isinstance(size_bytes, int) or size_bytes > max_size_bytes:
+        return _error(ext, f"File too large: {size_bytes} bytes > {MAX_FILE_SIZE_KB}KB limit")
 
-    content_b64 = data.get("content", "")
+    # 7. Decode. Anything that is not complete, valid UTF-8 text is an error:
+    # analyzing a partial or garbled file would produce a misleading verdict.
+    content_b64 = data.get("content")
+    if data.get("encoding", "base64") != "base64" or not isinstance(content_b64, str):
+        return _error(ext, "GitHub did not return the file content inline")
     try:
-        raw_code = base64.b64decode(content_b64).decode("utf-8", errors="ignore")
-    except Exception as e:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message=f"Failed to decode base64 content: {str(e)}"
-        )
+        raw_code = base64.b64decode(content_b64).decode("utf-8")
+    except ValueError:  # covers binascii.Error and UnicodeDecodeError
+        return _error(ext, "File content is not valid base64-encoded UTF-8 text")
+
+    if not raw_code.strip():
+        return _error(ext, "File is empty")
 
     char_count = len(raw_code)
     if char_count > max_size_bytes:
-        return CodePayload(
-            raw_code="",
-            file_extension=ext,
-            char_count=0,
-            error_flag=True,
-            error_message=f"Decoded file size too large: {char_count} chars > {MAX_FILE_SIZE_KB}KB limit"
-        )
+        return _error(ext, f"Decoded file size too large: {char_count} chars > {MAX_FILE_SIZE_KB}KB limit")
 
     return CodePayload(
         raw_code=raw_code,
         file_extension=ext,
         char_count=char_count,
         error_flag=False,
-        error_message=""
+        error_message="",
     )
