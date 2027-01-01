@@ -119,7 +119,7 @@ This is a manual check, not part of `pytest`.
 
 A walkthrough animation and two screenshots are in `docs/media/`.
 
-> Recorded on 2026-06-28 in the ADK 2.3.0 playground with an earlier version of the project. Two things differ today: the graph has additional routes and the report footer has changed, and the fix shown in the recording was a hardcoded demo patch for the SQL example. That patch has been removed: fixes now always come from the model, so the text you get will differ.
+> Recorded on 2026-06-28 in the ADK 2.3.0 playground with an earlier version of the project. Three things differ today: the graph has additional routes, the wording of the report has changed (fix heading, human review line, footer), and the fix shown in the recording was a hardcoded demo patch for the SQL example. That patch has been removed: fixes now always come from the model, so the text you get will differ.
 
 ### Full Root-Level Workflow execution
 This animation captures the execution progressing through the entire ADK graph:
