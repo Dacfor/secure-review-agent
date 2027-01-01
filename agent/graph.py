@@ -80,9 +80,20 @@ async def llm_analyzer_node(node_input: ScreenedPayload, ctx: Context) -> Analys
     return res
 
 
+# Results for which a fix must not be generated, whatever a reviewer answers:
+#   PARSE_ERROR               the analysis failed, there is no finding to fix;
+#   PROMPT_INJECTION_IN_CODE  the analyzer reported instructions hidden in the
+#                             code, so that code is not handed to a second model.
+# They go straight to the report, which tells the reader to review by hand.
+NO_FIX_VULN_TYPES = frozenset({"PARSE_ERROR", "PROMPT_INJECTION_IN_CODE"})
+
+
 @node(name="severity_router")
 def severity_router_node(node_input: AnalysisResult, ctx: Context) -> str:
     """Routes execution based on vulnerability CVSS severity."""
+    if node_input.vuln_type in NO_FIX_VULN_TYPES:
+        ctx.route = "MANUAL_REVIEW"
+        return "MANUAL_REVIEW"
     sev = severity_router(node_input.cvss_score)
     ctx.route = sev
     return sev
@@ -196,7 +207,7 @@ edges = [
     (llm_analyzer_node, severity_router_node),
     
     # Conditional branch from severity router using Edge object to support multiple routes
-    Edge(from_node=severity_router_node, to_node=report_writer_node, route="LOW"),
+    Edge(from_node=severity_router_node, to_node=report_writer_node, route=["LOW", "MANUAL_REVIEW"]),
     Edge(from_node=severity_router_node, to_node=hitl_approval_node, route=["MEDIUM", "CRITICAL"]),
     
     # Conditional branch from human approval
