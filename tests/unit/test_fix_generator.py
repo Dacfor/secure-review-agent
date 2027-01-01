@@ -38,7 +38,8 @@ async def test_fix_generator_success():
 
 
 @pytest.mark.asyncio
-async def test_fix_generator_mock_fallback():
+async def test_no_canned_fix_for_known_snippet():
+    """The fix must always come from the model, also for the demo SQL snippet."""
     analysis = AnalysisResult(
         vuln_type="SQL_INJECTION",
         cvss_score=8.5,
@@ -51,12 +52,10 @@ async def test_fix_generator_mock_fallback():
         injection_detected=False,
         blocked=False
     )
-    
-    # Passing a non-mock context string (not a MagicMock or AsyncMock) to trigger mock fallback
-    class FakeContext:
-        state = {}
-    
-    ctx = FakeContext()
-    result = await run_fix_generator(analysis, payload, ctx)
-    assert "db.execute('SELECT * FROM users WHERE id=?', (usr,))" in result
-    assert "# FIX:" in result
+
+    class Ctx:  # not a Mock: exercises the production path
+        run_node = AsyncMock(return_value="# FIX: from the model")
+
+    result = await run_fix_generator(analysis, payload, Ctx())
+    assert result == "# FIX: from the model"
+    Ctx.run_node.assert_called_once()
