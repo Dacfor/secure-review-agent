@@ -34,7 +34,8 @@ async def review_code_repository(
         file_path: The file path to fetch and review (e.g. 'sql.py', 'secret.py')
         requester_id: Identifier of the requester (defaults to 'mcp-client')
     """
-    logger.info(f"MCP request: repo_url={repo_url}, file_path={file_path}, requester_id={requester_id}")
+    # The values come from the client: %r keeps a crafted newline from forging log lines.
+    logger.info("MCP review requested: repo_url=%r file_path=%r", repo_url, file_path)
 
     # 1. Setup ADK runner with in-memory session database
     session_service = create_session_service_from_options(
@@ -78,8 +79,11 @@ async def review_code_repository(
             new_message=new_message,
             invocation_id=invocation_id,
         ):
-            logger.info(f"Event: author={event.author}, interrupted={event.interrupted}, output_type={type(event.output) if event.output else 'None'}, output_preview={str(event.output)[:100] if event.output else ''}")
-            
+            # Node outputs are not logged: code_fetcher's output is the raw,
+            # not yet redacted source file.
+            logger.info("Workflow event from %s", event.node_info.path if event.node_info else None)
+
+
             # If the node is waiting for human input (HITL interruption)
             is_interrupted = False
             if event.content and event.content.parts:
