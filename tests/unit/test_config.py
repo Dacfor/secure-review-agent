@@ -1,8 +1,12 @@
 import math
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
-from agent.config import env_flag, env_seconds, get_severity, is_loopback_url
+from agent.config import cloud_model_name, env_flag, env_seconds, get_severity, is_loopback_url
 
 
 @pytest.mark.parametrize("score, expected", [
@@ -48,6 +52,43 @@ def test_env_flag_rejects_anything_else(monkeypatch, raw):
     monkeypatch.setenv("USE_LOCAL_MODEL", raw)
     with pytest.raises(ValueError, match="USE_LOCAL_MODEL"):
         env_flag("USE_LOCAL_MODEL", default=True)
+
+
+# --- GEMINI_MODEL: no hardcoded hosted model, they get retired ---
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+def test_cloud_model_comes_from_the_environment(monkeypatch):
+    monkeypatch.setenv("GEMINI_MODEL", " gemini-9.9-flash ")
+    assert cloud_model_name() == "gemini-9.9-flash"
+
+
+@pytest.mark.parametrize("raw", [None, "", "gpt-4o", "openai/gpt-4o", "ollama_chat/gemma4:e4b", "gemini-x y"])
+def test_cloud_model_must_be_set_and_be_a_gemini_model(monkeypatch, raw):
+    """Unset used to mean gemini-2.0-flash, a model that no longer answers."""
+    if raw is None:
+        monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("GEMINI_MODEL", raw)
+    with pytest.raises(ValueError, match="GEMINI_MODEL"):
+        cloud_model_name()
+
+
+def test_cloud_mode_without_a_model_fails_at_startup():
+    """Checked in a fresh interpreter: the configuration is read once, at import."""
+    env = {**os.environ, "USE_LOCAL_MODEL": "false", "GEMINI_MODEL": ""}
+    result = subprocess.run(
+        [sys.executable, "-c", "import agent.config"], env=env, capture_output=True, text=True, timeout=60, cwd=REPO_ROOT
+    )
+    assert result.returncode != 0
+    assert "GEMINI_MODEL" in result.stderr
+
+
+def test_cloud_mode_uses_the_configured_model_and_is_not_local():
+    env = {**os.environ, "USE_LOCAL_MODEL": "false", "GEMINI_MODEL": "gemini-9.9-flash"}
+    code = "import agent.config as c; print(c.MODEL_NAME, c.MODEL_IS_LOCAL)"
+    result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60, cwd=REPO_ROOT)
+    assert result.stdout.split() == ["gemini-9.9-flash", "False"]
 
 
 # --- "Local" is claimed only for a model on this machine ---

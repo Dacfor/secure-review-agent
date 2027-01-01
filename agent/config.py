@@ -1,5 +1,6 @@
 import ipaddress
 import os
+import re
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
@@ -19,6 +20,22 @@ def env_flag(name: str, default: bool) -> bool:
     raise ValueError(f"{name} must be 'true' or 'false', got {raw!r}")
 
 
+def cloud_model_name() -> str:
+    """The Gemini model to use when USE_LOCAL_MODEL=false, read from GEMINI_MODEL.
+
+    There is deliberately no default. Hosted model IDs are retired over time:
+    the ID that used to be hardcoded here, gemini-2.0-flash, was shut down on
+    2026-06-01, so a fixed name eventually fails at the first request.
+    """
+    name = os.getenv("GEMINI_MODEL", "").strip()
+    if not re.fullmatch(r"gemini-[a-z0-9.-]{1,60}", name):
+        raise ValueError(
+            "USE_LOCAL_MODEL=false needs GEMINI_MODEL set to a current Gemini model ID "
+            f"(starting with 'gemini-'), got {name!r}"
+        )
+    return name
+
+
 # --- Model selection: local Ollama by default, Gemini API only when asked ---
 # There is no automatic fallback. Before, any value other than "true" (a typo
 # included) silently selected the cloud model and sent the code to it.
@@ -36,7 +53,7 @@ if USE_LOCAL:
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     os.environ["OLLAMA_API_BASE"] = OLLAMA_BASE_URL
 else:
-    MODEL_NAME = "gemini-2.0-flash"
+    MODEL_NAME = cloud_model_name()
     OLLAMA_BASE_URL = None
 
 

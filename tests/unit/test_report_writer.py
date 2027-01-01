@@ -260,7 +260,7 @@ class TestReportWriterFooter:
         assert "`ollama_chat/gemma4:e4b` runs on this machine" in footer
         assert "not sent to an external model service" in footer
 
-    @pytest.mark.parametrize("model_name", ["gemini-2.0-flash", "ollama_chat/gemma4:e4b"])
+    @pytest.mark.parametrize("model_name", ["gemini-9.9-flash", "ollama_chat/gemma4:e4b"])
     def test_footer_does_not_claim_local_analysis_when_the_model_is_elsewhere(self, monkeypatch, model_name):
         """Gemini, or an Ollama server on another host: the code does leave the machine."""
         monkeypatch.setattr(config, "MODEL_NAME", model_name)
