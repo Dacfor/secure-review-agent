@@ -113,12 +113,18 @@ make eval
 
 ## 📊 5. Visual Demonstration (walkthroughs)
 
-We have organized full walkthrough animations and completed screenshots in the repository.
+A walkthrough animation and two screenshots are in `docs/media/`.
+
+> Recorded on 2026-06-28 in the ADK 2.3.0 playground with an earlier version of the project. Two things differ today: the graph has additional routes and the report footer has changed, and the fix shown in the recording was a hardcoded demo patch for the SQL example. That patch has been removed: fixes now always come from the model, so the text you get will differ.
 
 ### Full Root-Level Workflow execution
 This animation captures the execution progressing through the entire ADK graph:
-![Full Graph Demo WebP](docs/media/full_graph_demo_1782651955387.webp)
+![A review of the SQL example running in the ADK playground](docs/media/playground-demo.webp)
+
+### Event list
+The events of the same review: the approval route, the fix and the start of the report:
+![Event list of a completed review in the ADK playground](docs/media/playground-events.png)
 
 ### Completed Vulnerability Report
-The completed state showing the generated parameterized SQL query fix:
-![Completed Root Graph View](docs/media/final_report_root_graph_1782652058444.png)
+The completed graph next to the final report:
+![Completed graph and final report in the ADK playground](docs/media/playground-final-report.png)

@@ -26,10 +26,12 @@ Traditional code review tools send your source code to external APIs. SecureRevi
 ## 📊 Visual Walkthrough (Playground Demo)
 
 ### 🎥 Live Workflow Graph Execution (Full View)
-![Full Graph Demo WebP](docs/media/full_graph_demo_1782651955387.webp)
+![A review of the SQL example running in the ADK playground](docs/media/playground-demo.webp)
 
 ### 📸 Completed Vulnerability Review Report
-![Completed Root Graph View](docs/media/final_report_root_graph_1782652058444.png)
+![Completed graph and final report in the ADK playground](docs/media/playground-final-report.png)
+
+> Recorded on 2026-06-28 in the ADK 2.3.0 playground with an earlier version of the project. Two things differ today: the graph has additional routes and the report footer has changed, and the fix shown in the recording was a hardcoded demo patch for the SQL example. That patch has been removed: fixes now always come from the model, so the text you get will differ.
 
 ---
 
