@@ -153,7 +153,7 @@ uv pip install -r requirements-dev.txt
 make test && make lint && make eval
 ```
 
-The suite has 306 test cases (counted as pytest reports them, i.e. each parametrized input is one case): 282 unit, 18 integration and 6 for the scorecard. None of them needs Ollama, a model or the network: the models are replaced by stand-ins, GitHub responses are mocked, and one test runs the real LiteLLM client against a throwaway HTTP server on localhost to check what would be sent to Ollama.
+The suite has 324 test cases (counted as pytest reports them, i.e. each parametrized input is one case): 286 unit, 32 integration and 6 for the scorecard. None of them needs Ollama, a model or the network: the models are replaced by stand-ins, GitHub responses are mocked, and one test runs the real LiteLLM client against a throwaway HTTP server on localhost to check what would be sent to Ollama.
 
 The evaluation scorecard runs 6 small cases through the real security screen and the real severity thresholds, with a keyword stand-in instead of the analyzer. It measures routing and containment only; it says nothing about how good a model is at finding vulnerabilities or writing fixes.
 
