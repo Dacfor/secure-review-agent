@@ -3,8 +3,23 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# --- Model selection: Ollama local first, Gemini API as fallback ---
-USE_LOCAL = os.getenv("USE_LOCAL_MODEL", "true").lower() == "true"
+
+def env_flag(name: str, default: bool) -> bool:
+    """Read a true/false setting. A value that is neither is an error, not a guess."""
+    raw = os.getenv(name, "").strip().lower()
+    if raw == "":
+        return default
+    if raw in ("true", "1", "yes"):
+        return True
+    if raw in ("false", "0", "no"):
+        return False
+    raise ValueError(f"{name} must be 'true' or 'false', got {raw!r}")
+
+
+# --- Model selection: local Ollama by default, Gemini API only when asked ---
+# There is no automatic fallback. Before, any value other than "true" (a typo
+# included) silently selected the cloud model and sent the code to it.
+USE_LOCAL = env_flag("USE_LOCAL_MODEL", default=True)
 
 # LiteLLM provider used for Ollama. "ollama_chat" calls Ollama's /api/chat,
 # where our instructions travel in the system role and the code under review

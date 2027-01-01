@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from agent.config import get_severity
+from agent.config import env_flag, get_severity
 
 
 @pytest.mark.parametrize("score, expected", [
@@ -21,3 +21,30 @@ def test_severity_thresholds(score, expected):
 def test_invalid_scores_fail_closed(score):
     """A score that is not in 0-10 must never be routed as LOW."""
     assert get_severity(score) == "CRITICAL"
+
+
+# --- USE_LOCAL_MODEL: a typo must not silently select the cloud model ---
+
+@pytest.mark.parametrize("raw, expected", [
+    ("true", True), ("TRUE", True), ("1", True), (" yes ", True),
+    ("false", False), ("False", False), ("0", False), ("no", False),
+])
+def test_env_flag_accepts_clear_values(monkeypatch, raw, expected):
+    monkeypatch.setenv("USE_LOCAL_MODEL", raw)
+    assert env_flag("USE_LOCAL_MODEL", default=True) is expected
+
+
+@pytest.mark.parametrize("default", [True, False])
+def test_env_flag_uses_default_when_unset_or_empty(monkeypatch, default):
+    monkeypatch.delenv("USE_LOCAL_MODEL", raising=False)
+    assert env_flag("USE_LOCAL_MODEL", default=default) is default
+    monkeypatch.setenv("USE_LOCAL_MODEL", "")
+    assert env_flag("USE_LOCAL_MODEL", default=default) is default
+
+
+@pytest.mark.parametrize("raw", ["ture", "on", "local", "flase", "2"])
+def test_env_flag_rejects_anything_else(monkeypatch, raw):
+    """'ture' used to mean 'not true', i.e. send the code to the Gemini API."""
+    monkeypatch.setenv("USE_LOCAL_MODEL", raw)
+    with pytest.raises(ValueError, match="USE_LOCAL_MODEL"):
+        env_flag("USE_LOCAL_MODEL", default=True)
