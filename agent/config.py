@@ -82,4 +82,15 @@ MAX_FILE_SIZE_KB = 500
 ALLOWED_EXTENSIONS = [".py", ".cpp", ".h", ".js", ".ts"]
 
 # --- Human-in-the-loop ---
-HITL_TIMEOUT_SECONDS = 300  # 5 min timeout, default to 'no'
+def env_seconds(name: str, default: int) -> int:
+    """Read a duration in whole seconds. Zero, negative or non-numeric values are errors."""
+    raw = os.getenv(name, "").strip()
+    if raw == "":
+        return default
+    if not raw.isdigit() or int(raw) == 0:
+        raise ValueError(f"{name} must be a positive whole number of seconds, got {raw!r}")
+    return int(raw)
+
+
+# An answer given later than this is discarded and counts as "no".
+HITL_TIMEOUT_SECONDS = env_seconds("HITL_TIMEOUT_SECONDS", default=300)

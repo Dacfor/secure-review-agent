@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from agent.config import env_flag, get_severity, is_loopback_url
+from agent.config import env_flag, env_seconds, get_severity, is_loopback_url
 
 
 @pytest.mark.parametrize("score, expected", [
@@ -66,3 +66,22 @@ def test_loopback_urls_are_local(url):
 ])
 def test_other_urls_are_not_local(url):
     assert is_loopback_url(url) is False
+
+
+# --- HITL_TIMEOUT_SECONDS ---
+
+def test_env_seconds_reads_the_value(monkeypatch):
+    monkeypatch.setenv("HITL_TIMEOUT_SECONDS", "60")
+    assert env_seconds("HITL_TIMEOUT_SECONDS", default=300) == 60
+
+
+def test_env_seconds_uses_default_when_unset(monkeypatch):
+    monkeypatch.delenv("HITL_TIMEOUT_SECONDS", raising=False)
+    assert env_seconds("HITL_TIMEOUT_SECONDS", default=300) == 300
+
+
+@pytest.mark.parametrize("raw", ["0", "-5", "5m", "1.5", "never"])
+def test_env_seconds_rejects_values_that_would_disable_or_break_the_timeout(monkeypatch, raw):
+    monkeypatch.setenv("HITL_TIMEOUT_SECONDS", raw)
+    with pytest.raises(ValueError, match="HITL_TIMEOUT_SECONDS"):
+        env_seconds("HITL_TIMEOUT_SECONDS", default=300)
