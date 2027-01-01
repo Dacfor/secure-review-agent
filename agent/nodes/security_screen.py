@@ -51,6 +51,17 @@ def _normalize_for_injection_check(code: str) -> str:
 def run_security_screen(payload: CodePayload) -> ScreenedPayload:
     """Pure Python node - no LLM, no API calls."""
 
+    # Fail closed: a payload that could not be fetched has no code to screen.
+    # It must never continue to the analyzer and come back as "clean".
+    if payload.error_flag:
+        return ScreenedPayload(
+            sanitized_code="",
+            pii_found=False,
+            injection_detected=False,
+            blocked=True,
+            error_message=payload.error_message or "Unknown fetch error",
+        )
+
     # Size check
     if payload.char_count > MAX_FILE_SIZE_KB * 1024:
         raise ValueError(f"File too large: {payload.char_count} chars > {MAX_FILE_SIZE_KB}KB limit")

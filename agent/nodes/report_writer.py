@@ -14,6 +14,7 @@ SEVERITY_BADGES = {
     "LOW": "🟢 LOW",
     "MEDIUM": "🟡 MEDIUM",
     "CRITICAL": "🔴 CRITICAL",
+    "UNKNOWN": "⚪ NOT ANALYZED",
 }
 
 
@@ -42,6 +43,18 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
     lines.append(f"| **Requester** | `{requester_id}` |")
     lines.append(f"| **Severity**  | {badge} |")
     lines.append("")
+
+    # ── Review not completed ────────────────────────────────────────
+    # Nothing was analyzed, so the report must not look like a clean result.
+    if report.error_message:
+        lines.append("## ❌ Review Not Completed")
+        lines.append("")
+        lines.append(f"> The file could not be analyzed: {report.error_message}")
+        lines.append(">")
+        lines.append("> No conclusion about the security of this file can be drawn from this report.")
+        lines.append("")
+        lines.extend(_footer())
+        return "\n".join(lines)
 
     # ── Security Events ─────────────────────────────────────────────
     if report.security_event:
@@ -120,11 +133,13 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
         lines.append("❌ No human approval was granted for this review cycle.")
     lines.append("")
 
-    # ── Footer ──────────────────────────────────────────────────────
-    lines.append("---")
-    lines.append("")
-    lines.append(
-        "_Analyzed locally by SecureReview Agent — no data sent externally_"
-    )
-
+    lines.extend(_footer())
     return "\n".join(lines)
+
+
+def _footer() -> list[str]:
+    return [
+        "---",
+        "",
+        "_Analyzed locally by SecureReview Agent — no data sent externally_",
+    ]

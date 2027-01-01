@@ -239,3 +239,27 @@ class TestReportWriterFooter:
     def test_footer_present_blocked(self):
         md = format_report(_blocked_report())
         assert "no data sent externally" in md
+
+
+class TestReportWriterNotAnalyzed:
+    """A review that never ran must not look like a clean result."""
+
+    def _report(self) -> ReviewReport:
+        return ReviewReport(
+            severity="UNKNOWN",
+            findings=[],
+            fix_suggestion="",
+            approved_by_human=False,
+            error_message="File not found (404)",
+        )
+
+    def test_states_that_nothing_was_analyzed(self):
+        md = format_report(self._report())
+        assert "Review Not Completed" in md
+        assert "File not found (404)" in md
+        assert "NOT ANALYZED" in md
+
+    def test_does_not_claim_a_clean_result(self):
+        md = format_report(self._report())
+        assert "No vulnerabilities detected" not in md
+        assert "LOW" not in md

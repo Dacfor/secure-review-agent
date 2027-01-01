@@ -82,3 +82,14 @@ def test_legitimate_token_variable_not_blocked():
     code = 'access_token = get_token_from_vault()  # fetched at runtime'
     result = run_security_screen(make_payload(code))
     assert result.blocked is False
+
+
+# --- Fetch errors ---
+def test_errored_payload_is_never_screened_as_ok():
+    payload = CodePayload(
+        raw_code="", file_extension=".py", char_count=0,
+        error_flag=True, error_message="File not found (404)",
+    )
+    result = run_security_screen(payload)
+    assert result.blocked is True
+    assert result.error_message == "File not found (404)"

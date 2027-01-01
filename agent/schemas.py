@@ -21,6 +21,8 @@ class ScreenedPayload(BaseModel):
     pii_found: bool
     injection_detected: bool
     blocked: bool
+    # Set when the file could not be fetched: there is nothing to analyze.
+    error_message: str = ""
 
 
 class AnalysisResult(BaseModel):
@@ -31,12 +33,14 @@ class AnalysisResult(BaseModel):
 
 
 class ReviewReport(BaseModel):
-    severity: Literal["LOW", "MEDIUM", "CRITICAL"]
+    # UNKNOWN means the file was never analyzed (see error_message).
+    severity: Literal["LOW", "MEDIUM", "CRITICAL", "UNKNOWN"]
     findings: list[AnalysisResult]
     fix_suggestion: str
     approved_by_human: bool
     security_event: bool = False
     escalated: bool = False
+    error_message: str = ""
 
 
 class HitlDecision(BaseModel):

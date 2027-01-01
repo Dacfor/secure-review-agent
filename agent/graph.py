@@ -53,7 +53,12 @@ def security_screen_node(node_input: CodePayload, ctx: Context) -> ScreenedPaylo
     """Performs static screening on the fetched code."""
     res = run_security_screen(node_input)
     ctx.state["screened_payload"] = res.model_dump()
-    ctx.route = "BLOCKED" if res.blocked else "OK"
+    if res.error_message:
+        ctx.route = "ERROR"
+    elif res.blocked:
+        ctx.route = "BLOCKED"
+    else:
+        ctx.route = "OK"
     return res
 
 
@@ -102,6 +107,21 @@ def report_writer_node(ctx: Context) -> str:
     """Compiles all findings and fixes into a formatted Markdown report."""
     screened = ScreenedPayload.model_validate(ctx.state["screened_payload"])
     requester_id = ctx.state.get("requester_id", "unknown")
+
+    if screened.error_message:
+        # The file was never fetched, so it was never analyzed. Report that
+        # explicitly instead of a severity the pipeline did not establish.
+        report = ReviewReport(
+            severity="UNKNOWN",
+            findings=[],
+            fix_suggestion="",
+            approved_by_human=False,
+            security_event=False,
+            escalated=False,
+            error_message=screened.error_message,
+        )
+        ctx.state["review_report"] = report.model_dump()
+        return format_report(report, requester_id=requester_id)
 
     if screened.blocked:
         # Prompt injection detected in static screen
@@ -158,11 +178,9 @@ edges = [
     # Start and fetch code, then screen
     (START, input_validator_node, code_fetcher_node, security_screen_node),
     
-    # Conditional branch from security screen
-    (security_screen_node, {
-        "BLOCKED": report_writer_node,
-        "OK": llm_analyzer_node
-    }),
+    # Conditional branch from security screen: only screened code reaches the LLM
+    Edge(from_node=security_screen_node, to_node=report_writer_node, route=["BLOCKED", "ERROR"]),
+    Edge(from_node=security_screen_node, to_node=llm_analyzer_node, route="OK"),
     
     # Run analyzer, then route based on severity
     (llm_analyzer_node, severity_router_node),
