@@ -6,27 +6,28 @@ This guide provides a comprehensive explanation of how the SecureReview Agent wo
 
 ## 📖 1. What is the SecureReview Agent?
 
-SecureReview Agent is a **local-first, security-centric code review system**. It is designed to fetch files from code repositories, scan them for sensitive information (PII/secrets) and prompt injections, analyze them for vulnerabilities (e.g., SQL Injection, XSS) using a local LLM, and request human review before automatically applying refactored code fixes.
+SecureReview Agent is a **local-first, security-centric code review system**. It is designed to fetch one file at a time from a GitHub repository, scan it for sensitive information (PII/secrets) and prompt injections, analyze it for vulnerabilities (e.g., SQL Injection, XSS) using a local LLM, and request human approval before asking the model for a fixed version of the code. The result is a Markdown report: the agent never changes the repository.
 
 ---
 
 ## 🕵️ 2. Key Concepts & Architecture Explained
 
 ### 🏠 A. Is it completely local-first?
-**Yes!** SecureReview Agent runs **100% locally** by default.
-*   It routes LLM requests to your local **Ollama** server hosting the **Gemma 4 (E2B)** model (`gemma4:e2b`).
-*   **Privacy Benefit**: This guarantees that your sensitive source code, API keys, and IP addresses are analyzed inside your local environment and are never sent to external cloud APIs (preventing SOC2/GDPR compliance leaks).
+**By default, yes** for the analysis; the file itself is downloaded from GitHub.
+*   It routes LLM requests to your local **Ollama** server hosting the **Gemma 4 (E4B)** model (`gemma4:e4b`). You can choose another Ollama tag with `LOCAL_MODEL` (for example the smaller `gemma4:e2b`).
+*   **Privacy Benefit**: With this default the source code is analyzed inside your local environment and is not sent to a cloud model API. Secrets that the security screen recognises are replaced before the model sees the code.
+*   **When it is not local**: if you set `USE_LOCAL_MODEL=false` the redacted code is sent to the Gemini API, and if `OLLAMA_BASE_URL` points to another machine it is sent there. The last line of every report tells you where the model ran.
 
 ### 🤖 B. What is the Agent Development Kit (ADK), and is it local?
-The **Google Agent Development Kit (ADK) 2.0** is an open-source framework for building multi-agent systems and linear workflow graphs.
+The **Google Agent Development Kit (ADK) 2.0** is an open-source framework for building multi-agent systems and workflow graphs.
 *   **Yes, it is entirely local.** It runs a local Python-based state manager and yields structured execution events.
-*   **Dev UI Playground**: ADK includes a local Web UI (run via `adk web` or `make run`) mapping to `http://127.0.0.1:8000/`. It stores your conversational traces in a local session database, showing real-time node highlighting and execution states.
+*   **Dev UI Playground**: ADK includes a local Web UI (run via `adk web` or `make run`) mapping to `http://127.0.0.1:8000/`. It stores your conversational traces in a local session database (`agent/.adk/session.db`), showing real-time node highlighting and execution states. Those traces include the file as it was fetched, before redaction: delete the `agent/.adk` folder to remove them.
 
 ### 🔌 C. Why do we use the Model Context Protocol (MCP)?
 The **Model Context Protocol (MCP)** is an open standard developed by Anthropic that allows developer tools (such as **Cursor**, **Claude Desktop**, or **VS Code**) to securely connect to external data sources and tools.
 *   We use the **FastMCP** framework to expose the SecureReview Agent as an MCP tool.
 *   By running our MCP server (`python agent/mcp_server.py`), any MCP-compatible IDE can call the `review_code_repository` tool directly.
-*   Under the hood, the MCP server instantiates an ADK `Runner` to execute the workflow graph on the requested repository, intercepting the Human-in-the-Loop approval stage to automatically approve fixes programmatically.
+*   Under the hood, the MCP server instantiates an ADK `Runner` to execute the workflow graph on the requested file. When the graph reaches the Human-in-the-Loop approval stage, the server forwards the question to you through the MCP client (an MCP "elicitation" request). It never approves on its own: if the client cannot show the question, or you decline, no fix is generated and the report contains the findings only.
 
 ---
 
@@ -37,8 +38,9 @@ The **Model Context Protocol (MCP)** is an open standard developed by Anthropic 
 2.  **Ollama** installed and running locally.
 3.  Install the local Gemma 4 model:
     ```bash
-    ollama pull gemma4:e2b
+    ollama pull gemma4:e4b
     ```
+4.  **[uv](https://astral.sh/uv)** installed (used by `make install` and `make.ps1 install` to create the virtual environment).
 
 ### Step-by-Step Installation
 1.  **Clone the Repository**:
@@ -48,18 +50,22 @@ The **Model Context Protocol (MCP)** is an open standard developed by Anthropic 
     ```
 
 2.  **Configure Environment Variables**:
-    Create a `.env` file in the root of the project:
+    Copy `.env.example` to `.env` in the root of the project. The defaults are:
     ```env
     USE_LOCAL_MODEL=true
-    LOCAL_MODEL=gemma4:e2b
+    LOCAL_MODEL=gemma4:e4b
     OLLAMA_BASE_URL=http://localhost:11434
     HITL_TIMEOUT_SECONDS=300
     ```
+    *   `USE_LOCAL_MODEL` must be `true` or `false`. Any other value stops the program at startup instead of silently choosing a model.
+    *   `HITL_TIMEOUT_SECONDS`: an approval answer that arrives later than this is treated as "no".
+    *   `GITHUB_TOKEN` (optional): needed for private repositories. A fine-grained token with read-only "Contents" permission is enough.
+    *   `GEMINI_API_KEY` and `GEMINI_MODEL`: only when `USE_LOCAL_MODEL=false`.
 
 3.  **Install Dependencies**:
     *   **On Windows** (PowerShell):
         ```powershell
-        .\make.ps1
+        .\make.ps1 install
         ```
     *   **On macOS/Linux**:
         ```bash
@@ -82,7 +88,8 @@ The project provides three primary interfaces to run reviews:
     ```json
     {"repo_url": "https://github.com/local-mock/test", "file_path": "sql.py", "requester_id": "tester"}
     ```
-5.  Watch the nodes run. When it pauses on the `hitl_approval` node, type `yes` in the chat input and click send. The final Markdown report will render with the parameterized query fix.
+    `https://github.com/local-mock/test` is a built-in demo repository that works offline. Its file names select a sample: `clean.py`, `sql.py`, `injection.py`, `secret.py`, `cmdi.py`, `path.py`, `pickle.py`, `ssrf.py`, `xss.py`, `multi.py`. Use a real `https://github.com/<owner>/<repo>` URL to review a real file.
+5.  Watch the nodes run. When it pauses on the `hitl_approval` node, type `yes`, `no` or `escalate` in the chat input and click send. With `yes`, the final Markdown report includes the fix written by the model, under "Generated Fix (not reviewed)": check it yourself before using it.
 
 ---
 
@@ -96,6 +103,7 @@ To expose the agent to **Cursor** or **Claude Desktop**:
         *   **Name**: SecureReview Agent
         *   **Type**: `command`
         *   **Command**: `path/to/.venv/bin/python agent/mcp_server.py` (use absolute path)
+3.  Ask the assistant in your editor to review a file with the `review_code_repository` tool (arguments: `repo_url`, `file_path`). For MEDIUM and CRITICAL findings your client should show you the approval question. Clients that do not support MCP elicitation cannot show it: in that case you get the report without a fix.
 
 ---
 
