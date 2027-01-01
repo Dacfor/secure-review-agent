@@ -118,6 +118,14 @@ MAX_CHARS = 500 * 1024
     ("digits and dots", "10."),
     ("secret keyword and spaces", "token "),
     ("comment markers", "# "),
+    ("secret keyword without separator", "token"),
+    ("secret keyword and colon", "token:"),
+    ("unterminated quoted secrets", "token='"),
+    ("define lines", "#define token"),
+    ("url credential prefix", "://a:"),
+    ("private key headers", "-----BEGIN PRIVATE KEY-----"),
+    ("bearer prefix", "bearer "),
+    ("blank lines", "\n"),
 ])
 def test_screen_runs_in_linear_time_on_adversarial_input(name, unit):
     """The email and JWT patterns used to backtrack quadratically (minutes for 500 KB)."""
@@ -224,3 +232,72 @@ def test_injection_check_runs_in_linear_time(unit):
     elapsed = time.perf_counter() - started
 
     assert elapsed < 5.0, f"screening {len(code)} chars took {elapsed:.1f}s"
+
+
+# --- Secrets: only the value is redacted, in the forms real code uses ---
+
+SECRETS = {
+    "type annotation": ('api_key: str = "hunter2hunter2"', "hunter2hunter2"),
+    "dict literal": ('cfg = {"password": "hunter2hunter2"}', "hunter2hunter2"),
+    "special characters": ('DB_PASSWORD = "S3cr3t!#%&"', "S3cr3t!#%&"),
+    "short password": ('password = "admin"', "admin"),
+    "comparison": ('if password == "letmein": ok()', "letmein"),
+    "prefixed name": ('AWS_SECRET_ACCESS_KEY="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"', "wJalrXUtnFEMI"),
+    "c++ declaration": ('const char* wifi_password = "home1234";', "home1234"),
+    "c define": ('#define API_KEY "abcd-1234"', "abcd-1234"),
+    "aws access key id": ('aws = "AKIAIOSFODNN7EXAMPLE"', "AKIAIOSFODNN7EXAMPLE"),
+    "github token": ('gh = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"', "ghp_abcdefghij"),
+    "google api key": ('g = "AIzaSyA1234567890abcdefghijklmnopqrstuv"', "AIzaSyA1234567890"),
+    "openai-style key": ('o = "sk-proj-abcdefghijklmnopqrstuvwx"', "sk-proj-abcdefghij"),
+    "slack token": ('s = "xoxb-123456789012-abcdefghij"', "xoxb-123456789012"),
+    "bearer header": ('h = {"Authorization": "Bearer abcdefghijklmnopqrstuvwxyz012345"}', "abcdefghijklmnop"),
+    "url credentials": ('url = "postgres://admin:hunter2@db.example.org:5432/app"', "hunter2"),
+    "private key block": (
+        'k = """-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----"""',
+        "MIIEowIBAAKCAQEA",
+    ),
+    "private key block without end": ('k = "-----BEGIN PRIVATE KEY-----\nMIIEowIBAAKCAQEA', "MIIEowIBAAKCAQEA"),
+}
+
+
+@pytest.mark.parametrize("code, secret", SECRETS.values(), ids=SECRETS.keys())
+def test_secret_value_is_redacted(code, secret):
+    result = run_security_screen(make_payload(code))
+    assert secret not in result.sanitized_code
+    assert "[REDACTED_" in result.sanitized_code
+    assert result.pii_found is True
+    assert result.blocked is False
+
+
+def test_redaction_keeps_the_variable_name_for_the_analyzer():
+    result = run_security_screen(make_payload('API_KEY = "sk-proj-abc123xyz789"'))
+    assert result.sanitized_code == 'API_KEY = "[REDACTED_SECRET]"'
+
+
+def test_jwt_assigned_to_a_token_variable_keeps_its_specific_label():
+    code = 'token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.abcdefghijk"'
+    result = run_security_screen(make_payload(code))
+    assert result.sanitized_code == 'token = "[REDACTED_JWT]"'
+
+
+def test_url_credentials_keep_user_and_host():
+    result = run_security_screen(make_payload('u = "postgres://admin:hunter2@db.example.org/app"'))
+    assert result.sanitized_code == 'u = "postgres://admin:[REDACTED_PASSWORD]@db.example.org/app"'
+
+
+NOT_SECRETS = [
+    'password = os.environ["DB_PASSWORD"]',
+    'token = get_token("abc")',
+    'password = ""',
+    "def check(password: str, token: str = None): pass",
+    'tokens = text.split(" ")',
+    'url = "https://example.com:8080/path"',
+    'digest = "d41d8cd98f00b204e9800998ecf8427e"',
+]
+
+
+@pytest.mark.parametrize("code", NOT_SECRETS)
+def test_code_without_hardcoded_secrets_is_left_untouched(code):
+    result = run_security_screen(make_payload(code))
+    assert result.sanitized_code == code
+    assert result.pii_found is False

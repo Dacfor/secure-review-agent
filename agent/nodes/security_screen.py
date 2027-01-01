@@ -14,14 +14,45 @@ from agent.config import MAX_FILE_SIZE_KB
 #     so a run that does not match is scanned once and abandoned.
 # Without them the email and JWT patterns took time quadratic in the length
 # of the run (about 10 s for 40 KB, effectively forever for 500 KB).
+# Order matters: specific formats first, so that a JWT assigned to a variable
+# called "token" is labelled as a JWT and not as a generic secret.
+_SECRET_NAME = r"(?:api[_-]?key|access[_-]?key|token|secret|passw(?:or)?d|pwd|credential)"
+
 PII_PATTERNS = [
-    (r'(?i)(api[_-]?key|token|secret|password)\s*=\s*["\'][\w\-]{8,}["\']', "[REDACTED_SECRET]"),
+    # Private key blocks (up to the END line, or the end of the file if it is missing)
+    (
+        r"-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,30}PRIVATE KEY-----|\Z)",
+        "[REDACTED_PRIVATE_KEY]",
+    ),
+    # Password inside a URL: scheme://user:password@host
+    (r"(://[^\s/:@\"']{1,64}:)[^\s/@\"']{1,128}(?=@)", r"\1[REDACTED_PASSWORD]"),
+    # Well-known key formats, whatever the variable is called
+    (r"(?<![A-Z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])", "[REDACTED_SECRET]"),  # AWS access key id
+    (r"(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{22,})", "[REDACTED_SECRET]"),  # GitHub
+    (r"(?<![\w-])AIza[\w-]{35}", "[REDACTED_SECRET]"),  # Google API key
+    (r"(?<![\w-])sk-[\w-]{20,}", "[REDACTED_SECRET]"),  # OpenAI-style secret key
+    (r"(?<![\w-])xox[abprs]-[A-Za-z0-9-]{10,}", "[REDACTED_SECRET]"),  # Slack
+    (r"(?<![\w-])eyJ[\w-]++\.eyJ[\w-]++\.[\w-]+", "[REDACTED_JWT]"),
+    (r"(?i)(\bbearer\s++)[\w.~+/-]{20,}+=*", r"\1[REDACTED_SECRET]"),
+    # A quoted value given to a name that contains a secret-like word:
+    #   api_key = "..."   db_password: str = '...'   {"token": "..."}   if pwd == "..."
+    # Only the value is replaced; the name stays, so the analyzer can still
+    # report a hardcoded credential without ever seeing it.
+    (
+        r"(?i)(" + _SECRET_NAME + r"\w{0,40}+[\"']?\s*+(?::\s*+[\w.\[\]|, ]{1,40}?)?(?::|={1,3})\s*+)"
+        r"([\"'])(?!\[REDACTED)[^\"'\n]{4,}+[\"']",
+        r"\1\2[REDACTED_SECRET]\2",
+    ),
+    # C/C++: #define API_KEY "..."
+    (
+        r"(?im)^([ \t]*+#[ \t]*+define[ \t]++\w{0,40}?" + _SECRET_NAME + r"\w{0,40}+[ \t]++)\"[^\"\n]{4,}+\"",
+        r'\1"[REDACTED_SECRET]"',
+    ),
     (r'(?<![\w.+-])[\w.+-]++@[\w-]+(?:\.[\w-]+)+', "[REDACTED_EMAIL]"),
     (
         r'(?<![\d.])(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?!\d)',
         "[REDACTED_IP]",
     ),
-    (r'(?<![\w-])eyJ[\w-]++\.eyJ[\w-]++\.[\w-]+', "[REDACTED_JWT]"),
 ]
 
 # --- Injection patterns ---
@@ -159,9 +190,9 @@ def run_security_screen(payload: CodePayload) -> ScreenedPayload:
 
     # PII redaction
     for pattern, replacement in PII_PATTERNS:
-        if re.search(pattern, code):
+        code, replaced = re.subn(pattern, replacement, code)
+        if replaced:
             pii_found = True
-        code = re.sub(pattern, replacement, code)
 
     # Injection detection on the code the model would receive
     if detect_injection(code):
