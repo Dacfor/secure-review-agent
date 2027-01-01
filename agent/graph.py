@@ -1,6 +1,5 @@
 import os
-import time
-from typing import Literal, Any
+from typing import Any
 from google.adk.agents import Context
 from google.adk.workflow import Workflow, Edge, START, node
 from agent.config import ALLOWED_EXTENSIONS, get_severity
@@ -105,7 +104,7 @@ async def hitl_approval_node(node_input: Any, ctx: Context):
     # Retrieve analysis result from state
     analysis_dict = ctx.state["analysis_result"]
     analysis = AnalysisResult.model_validate(analysis_dict)
-    
+
     async for val in run_hitl_approval(analysis, ctx):
         if isinstance(val, HitlDecision):
             ctx.state["hitl_decision"] = val.model_dump()
@@ -198,24 +197,24 @@ def report_writer_node(ctx: Context) -> str:
 edges = [
     # Start and fetch code, then screen
     (START, input_validator_node, code_fetcher_node, security_screen_node),
-    
+
     # Conditional branch from security screen: only screened code reaches the LLM
     Edge(from_node=security_screen_node, to_node=report_writer_node, route=["BLOCKED", "ERROR"]),
     Edge(from_node=security_screen_node, to_node=llm_analyzer_node, route="OK"),
-    
+
     # Run analyzer, then route based on severity
     (llm_analyzer_node, severity_router_node),
-    
+
     # Conditional branch from severity router using Edge object to support multiple routes
     Edge(from_node=severity_router_node, to_node=report_writer_node, route=["LOW", "MANUAL_REVIEW"]),
     Edge(from_node=severity_router_node, to_node=hitl_approval_node, route=["MEDIUM", "CRITICAL"]),
-    
+
     # Conditional branch from human approval
     (hitl_approval_node, {
         "YES": fix_generator_node,
         "NO": report_writer_node
     }),
-    
+
     # Finalize path from fix generator
     (fix_generator_node, report_writer_node)
 ]

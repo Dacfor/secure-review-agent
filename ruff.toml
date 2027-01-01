@@ -1,0 +1,15 @@
+# Lint rules shared by CI, pre-commit and `make lint`.
+# E/W: pycodestyle, F: pyflakes (unused imports, undefined names).
+line-length = 120
+
+[lint]
+select = ["E", "F", "W"]
+# Long lines are tolerated: some are prompts and test data that read better unwrapped.
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+# `adk web` looks for `root_agent` in these modules: the import is the export.
+"agent/__init__.py" = ["F401"]
+"agent/agent.py" = ["F401"]
+# Adds the repository root to sys.path before importing the agent.
+"tests/eval/test_eval_runner.py" = ["E402"]

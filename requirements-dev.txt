@@ -1,0 +1,3 @@
+-r requirements.txt
+# Linter used by CI, pre-commit and `make lint` (configuration in ruff.toml)
+ruff>=0.6

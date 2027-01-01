@@ -9,3 +9,4 @@ dist/
 .pytest_cache/
 *.log
 trace_outputs/
+.ruff_cache/

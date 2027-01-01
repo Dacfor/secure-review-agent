@@ -1,4 +1,4 @@
-name: Unit Tests
+name: Lint and Tests
 
 on:
   push:
@@ -26,9 +26,12 @@ jobs:
 
     - name: Install dependencies
       run: |
-        uv pip install --system -r requirements.txt
-        uv pip install --system pytest pytest-asyncio pyyaml mcp pydantic-settings
+        uv pip install --system -r requirements-dev.txt
 
-    - name: Run Pytest Unit Tests
+    - name: Lint with ruff
+      run: |
+        ruff check agent tests scripts
+
+    - name: Run Pytest Suite
       run: |
         pytest tests/ -v

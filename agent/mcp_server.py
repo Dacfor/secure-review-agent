@@ -10,7 +10,6 @@ MCP elicitation. If the client cannot ask (or the person declines), the answer
 is "no" and the report contains the findings without a generated fix.
 """
 
-import json
 import logging
 import os
 import uuid

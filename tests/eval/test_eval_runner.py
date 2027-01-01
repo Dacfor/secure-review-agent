@@ -11,7 +11,6 @@ Run:
 """
 
 import json
-import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,16 +41,13 @@ THRESHOLDS = {m["name"]: m["passing_threshold"] for m in CONFIG["metrics"]}
 
 # ── Import pipeline components ──────────────────────────────────────────
 
-from agent.config import get_severity, SEVERITY_THRESHOLDS
+from agent.config import get_severity
 from agent.schemas import (
-    InputRequest,
     CodePayload,
     ScreenedPayload,
     AnalysisResult,
-    ReviewReport,
 )
 from agent.nodes.security_screen import run_security_screen
-from agent.nodes.report_writer import format_report
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────

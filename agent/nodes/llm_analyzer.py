@@ -77,10 +77,10 @@ async def run_llm_analyzer(payload: ScreenedPayload, ctx: Context) -> AnalysisRe
         try:
             # Run the underlying LlmAgent
             raw_response = await ctx.run_node(analyzer_agent, node_input=code_to_analyze)
-            
+
             # Clean and parse JSON
             data = parse_llm_json(raw_response)
-            
+
             # Validate schema
             result = AnalysisResult.model_validate(data)
             return result

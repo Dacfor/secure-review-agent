@@ -13,7 +13,7 @@ async def test_llm_analyzer_success():
         injection_detected=False,
         blocked=False
     )
-    
+
     mock_ctx = MagicMock()
     mock_response = '{"vuln_type": "SQL_INJECTION", "cvss_score": 8.5, "line_numbers": [1], "description": "SQL injection detected"}'
     mock_ctx.run_node = AsyncMock(return_value=mock_response)
@@ -23,7 +23,7 @@ async def test_llm_analyzer_success():
     assert result.cvss_score == 8.5
     assert result.line_numbers == [1]
     assert "SQL injection" in result.description
-    
+
     mock_ctx.run_node.assert_called_once_with(
         ANY,  # Matches the LlmAgent object
         node_input=payload.sanitized_code

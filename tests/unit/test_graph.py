@@ -6,7 +6,7 @@ def test_workflow_compilation():
     """Verify that the workflow compiles and contains all expected nodes."""
     assert workflow is not None
     assert workflow.name == "secure_review_workflow"
-    
+
     node_names = {node.name for node in workflow.graph.nodes}
     expected_nodes = {
         "input_validator",
@@ -25,7 +25,7 @@ def test_workflow_compilation():
 def test_workflow_topology_validation():
     """Run ADK 2.0's native graph validator to prove correctness of wiring and routing."""
     assert workflow.graph is not None
-    
+
     # This validates: duplicate node names, reachability from START, duplicate edges,
     # default routes, cycles, schema matching, and chat agent wiring constraints.
     try:

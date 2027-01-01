@@ -18,7 +18,7 @@ async def test_fix_generator_success():
         injection_detected=False,
         blocked=False
     )
-    
+
     mock_ctx = MagicMock()
     # The run_node call will return the mock fixed code string
     mock_fixed = (
@@ -30,7 +30,7 @@ async def test_fix_generator_success():
 
     result = await run_fix_generator(analysis, payload, mock_ctx)
     assert result == mock_fixed
-    
+
     mock_ctx.run_node.assert_called_once_with(
         ANY,  # Matches the LlmAgent object
         node_input=f"Vulnerability:\n{analysis.model_dump_json()}\n\nOriginal Code:\n{payload.sanitized_code}"
