@@ -6,8 +6,15 @@ load_dotenv()
 # --- Model selection: Ollama local first, Gemini API as fallback ---
 USE_LOCAL = os.getenv("USE_LOCAL_MODEL", "true").lower() == "true"
 
+# LiteLLM provider used for Ollama. "ollama_chat" calls Ollama's /api/chat,
+# where our instructions travel in the system role and the code under review
+# in the user role. The plain "ollama" provider calls /api/generate and
+# flattens both into one text ("### System: ... ### User: ..."), which the
+# reviewed code could imitate.
+OLLAMA_PROVIDER = "ollama_chat"
+
 if USE_LOCAL:
-    MODEL_NAME = f"ollama/{os.getenv('LOCAL_MODEL', 'gemma4:e4b')}"
+    MODEL_NAME = f"{OLLAMA_PROVIDER}/{os.getenv('LOCAL_MODEL', 'gemma4:e4b')}"
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     os.environ["OLLAMA_API_BASE"] = OLLAMA_BASE_URL
 else:
