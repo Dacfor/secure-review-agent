@@ -172,9 +172,11 @@ def report_writer_node(ctx: Context) -> str:
         decision = HitlDecision.model_validate(decision_dict)
         approved = decision.approved_by_human
         escalated = decision.escalated
+        approval_requested = True
     else:
         approved = False
         escalated = False
+        approval_requested = False
 
     fix_suggestion = ctx.state.get("fixed_code") or ""
 
@@ -185,6 +187,7 @@ def report_writer_node(ctx: Context) -> str:
         findings=findings,
         fix_suggestion=fix_suggestion,
         approved_by_human=approved,
+        approval_requested=approval_requested,
         security_event=security_event,
         escalated=escalated
     )

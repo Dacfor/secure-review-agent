@@ -45,8 +45,8 @@ async def test_client_without_elicitation_gets_findings_but_no_fix(models):
 
     assert "SQL_INJECTION" in report
     assert models.fixer.prompts == [], "no human approved, so the fix model must not run"
-    assert "Approved Fix" not in report
-    assert "No human approval was granted" in report
+    assert "Generated Fix" not in report
+    assert "The reviewer did not approve generating a fix" in report
 
 
 @pytest.mark.asyncio
@@ -61,7 +61,7 @@ async def test_user_approval_through_the_client_generates_the_fix(models):
     assert "Approve fix generation?" in questions[0]
     assert "SQL_INJECTION" in questions[0]
     assert "# FIX: parameterized query" in report
-    assert "Approved Fix" in report
+    assert "Generated Fix" in report
 
 
 @pytest.mark.asyncio
@@ -72,7 +72,7 @@ async def test_anything_but_yes_does_not_generate_a_fix(models, decision):
     report = await _call_tool("sql.py", _answer(decision, []))
 
     assert models.fixer.prompts == []
-    assert "Approved Fix" not in report
+    assert "Generated Fix" not in report
 
 
 @pytest.mark.asyncio
@@ -85,7 +85,7 @@ async def test_user_declining_the_prompt_does_not_generate_a_fix(models):
     report = await _call_tool("sql.py", decline)
 
     assert models.fixer.prompts == []
-    assert "Approved Fix" not in report
+    assert "Generated Fix" not in report
 
 
 @pytest.mark.asyncio

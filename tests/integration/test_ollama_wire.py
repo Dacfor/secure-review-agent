@@ -75,5 +75,5 @@ async def test_only_redacted_code_is_sent_and_instructions_travel_in_the_system_
         assert "API_KEY" not in system["content"]
         assert "API_KEY" in user["content"]
 
-    assert "Approved Fix" in run.report
+    assert "Generated Fix" in run.report
     assert "# FIX: read the key from the environment" in run.report

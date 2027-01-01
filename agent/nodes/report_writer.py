@@ -88,7 +88,7 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
         lines.append("## ⚠️ Security Event")
         lines.append("")
         if report.escalated:
-            lines.append("> 🚨 **This review was escalated to the security team.**")
+            lines.append("> 🚨 **The reviewer asked to escalate this finding.**")
         else:
             lines.append(
                 "> 🔒 A security-relevant event was detected during analysis."
@@ -124,8 +124,10 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
     lines.append("")
 
     # ── Fix Suggestion ──────────────────────────────────────────────
+    # The reviewer approves *generating* a fix, before it exists: the heading
+    # must not suggest that somebody has checked the fix itself.
     if report.approved_by_human and report.fix_suggestion:
-        lines.append("## ✅ Approved Fix")
+        lines.append("## 🔧 Generated Fix (not reviewed)")
         lines.append("")
         lines.extend(_code_block(report.fix_suggestion))
         lines.append("")
@@ -140,8 +142,8 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
         lines.append("## 🚨 Escalation")
         lines.append("")
         lines.append(
-            "> This finding has been escalated. "
-            "A senior security engineer will review before any changes are merged."
+            "> The reviewer chose to escalate instead of generating a fix. "
+            "This tool does not notify anyone: forward this report to the person who should decide."
         )
         lines.append("")
 
@@ -149,11 +151,22 @@ def format_report(report: ReviewReport, requester_id: str = "unknown") -> str:
     lines.append("## 👤 Human Review")
     lines.append("")
     if report.approved_by_human:
-        lines.append("✅ A human reviewer **approved** the generated fix.")
+        lines.append(
+            "✅ A human reviewer **approved generating a fix**. The fix was written by the model "
+            "after that approval and nobody has reviewed it: check it before applying it."
+        )
     elif report.escalated:
-        lines.append("⏫ Escalated — awaiting senior review.")
+        lines.append("⏫ Escalated by the reviewer. No fix was generated.")
+    elif report.approval_requested:
+        lines.append(
+            "❌ The reviewer did not approve generating a fix "
+            "(declined, or answered after the timeout)."
+        )
     else:
-        lines.append("❌ No human approval was granted for this review cycle.")
+        lines.append(
+            "➖ Human approval was not requested: it is asked only before generating a fix "
+            "for a MEDIUM or CRITICAL finding."
+        )
     lines.append("")
 
     lines.extend(_footer())

@@ -60,7 +60,10 @@ class ReviewReport(BaseModel):
     severity: Literal["LOW", "MEDIUM", "CRITICAL", "UNKNOWN"]
     findings: list[AnalysisResult]
     fix_suggestion: str
+    # The reviewer said yes to *generating* a fix; the fix itself is not reviewed.
     approved_by_human: bool
+    # False when the review never reached the approval step (LOW, blocked, not analyzed).
+    approval_requested: bool = False
     security_event: bool = False
     escalated: bool = False
     error_message: str = ""

@@ -19,15 +19,15 @@ async def test_clean_file_does_not_inherit_previous_approval_or_fix(models):
     models.analyzer.reply = SQLI_REPLY
     models.fixer.reply = "# FIX: fix for the FIRST file"
     first = await run_review("sql.py", answers=("yes",), runner=runner)
-    assert "Approved Fix" in first.report
+    assert "Generated Fix" in first.report
 
     models.analyzer.reply = CLEAN_REPLY
     second = await run_review("clean.py", runner=runner)
 
     assert second.hitl_prompts == []
     assert "fix for the FIRST file" not in second.report
-    assert "Approved Fix" not in second.report
-    assert "No human approval was granted" in second.report
+    assert "Generated Fix" not in second.report
+    assert "Human approval was not requested" in second.report
 
 
 @pytest.mark.asyncio
@@ -57,4 +57,4 @@ async def test_human_is_asked_again_even_long_after_a_previous_review(models, mo
     second = await run_review("sql.py", answers=("yes",), runner=runner)
 
     assert len(second.hitl_prompts) == 1
-    assert "Approved Fix" in second.report
+    assert "Generated Fix" in second.report

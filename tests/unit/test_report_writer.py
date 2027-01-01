@@ -169,12 +169,12 @@ class TestReportWriterFix:
 
     def test_approved_fix_section(self):
         md = format_report(_critical_approved_report())
-        assert "✅ Approved Fix" in md
+        assert "🔧 Generated Fix (not reviewed)" in md
         assert "cursor.execute" in md
 
     def test_no_fix_for_clean_code(self):
         md = format_report(_clean_report())
-        assert "Approved Fix" not in md
+        assert "Generated Fix" not in md
         assert "Suggested Fix" not in md
 
     def test_unapproved_fix_shows_suggestion(self):
@@ -201,11 +201,17 @@ class TestReportWriterEscalation:
     def test_escalation_notice(self):
         md = format_report(_escalated_report())
         assert "🚨 Escalation" in md
-        assert "senior security engineer" in md
+        assert "does not notify anyone" in md
 
     def test_escalation_badge_in_security_event(self):
         md = format_report(_escalated_report())
-        assert "escalated to the security team" in md
+        assert "The reviewer asked to escalate" in md
+
+    def test_escalation_does_not_promise_a_review_nobody_was_asked_for(self):
+        """Nothing is sent to anyone: the report must not say a team or an engineer will look."""
+        md = format_report(_escalated_report())
+        assert "security team" not in md
+        assert "senior" not in md
 
 
 class TestReportWriterHumanReview:
@@ -214,11 +220,25 @@ class TestReportWriterHumanReview:
     def test_approved_status(self):
         md = format_report(_critical_approved_report())
         assert "✅" in md
-        assert "approved" in md.lower()
+        assert "approved generating a fix" in md
 
-    def test_not_approved_status(self):
+    def test_approval_covers_generating_the_fix_not_the_fix_itself(self):
+        """The reviewer answers before the fix exists, so the report cannot call the fix approved."""
+        md = format_report(_critical_approved_report())
+        assert "Approved Fix" not in md
+        assert "approved** the generated fix" not in md
+        assert "nobody has reviewed it" in md
+
+    def test_declined_status(self):
+        report = _medium_unapproved_report().model_copy(update={"approval_requested": True})
+        md = format_report(report)
+        assert "❌ The reviewer did not approve generating a fix" in md
+
+    def test_status_when_approval_was_never_requested(self):
+        """A clean file is not a refusal: nobody was asked."""
         md = format_report(_clean_report())
-        assert "❌" in md
+        assert "❌" not in md
+        assert "Human approval was not requested" in md
 
     def test_escalated_status(self):
         md = format_report(_escalated_report())
@@ -347,8 +367,8 @@ class TestUntrustedText:
     def test_error_message_is_escaped(self):
         report = ReviewReport(
             severity="UNKNOWN", findings=[], fix_suggestion="", approved_by_human=False,
-            error_message="failed\n\n## ✅ Approved Fix\n<script>x</script>",
+            error_message="failed\n\n## 🔧 Generated Fix (not reviewed)\n<script>x</script>",
         )
         md = format_report(report)
-        assert "\n## ✅ Approved Fix" not in md
+        assert "\n## 🔧 Generated Fix (not reviewed)" not in md
         assert "<script>" not in md
