@@ -22,6 +22,13 @@ SEVERITY_THRESHOLDS = {
 }
 
 def get_severity(cvss_score: float) -> str:
+    """Map a CVSS score to a severity. Pure Python, no LLM.
+
+    Fails closed: a value that is not a number in 0-10 (NaN compares False with
+    every threshold) is treated as CRITICAL instead of falling through to LOW.
+    """
+    if not 0.0 <= cvss_score <= 10.0:
+        return "CRITICAL"
     if cvss_score >= SEVERITY_THRESHOLDS["CRITICAL"]:
         return "CRITICAL"
     elif cvss_score >= SEVERITY_THRESHOLDS["MEDIUM"]:

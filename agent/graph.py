@@ -3,7 +3,7 @@ import time
 from typing import Literal, Any
 from google.adk.agents import Context
 from google.adk.workflow import Workflow, Edge, START, node
-from agent.config import ALLOWED_EXTENSIONS
+from agent.config import ALLOWED_EXTENSIONS, get_severity
 from agent.schemas import (
     InputRequest,
     CodePayload,
@@ -22,12 +22,7 @@ from agent.nodes.report_writer import format_report
 
 def severity_router(cvss_score: float) -> str:
     """Pure Python severity routing — no LLM."""
-    from agent.config import SEVERITY_THRESHOLDS
-    if cvss_score >= SEVERITY_THRESHOLDS["CRITICAL"]:
-        return "CRITICAL"
-    elif cvss_score >= SEVERITY_THRESHOLDS["MEDIUM"]:
-        return "MEDIUM"
-    return "LOW"
+    return get_severity(cvss_score)
 
 
 # --- Workflow Graph Nodes ---
@@ -158,7 +153,7 @@ def report_writer_node(ctx: Context) -> str:
 
     fix_suggestion = ctx.state.get("fixed_code", "")
 
-    security_event = (analysis.cvss_score >= 7.0) or analysis.vuln_type == "PROMPT_INJECTION_IN_CODE"
+    security_event = severity == "CRITICAL" or analysis.vuln_type == "PROMPT_INJECTION_IN_CODE"
 
     report = ReviewReport(
         severity=severity,

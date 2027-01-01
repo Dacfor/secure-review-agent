@@ -7,7 +7,6 @@ and robust JSON parsing fallback.
 
 import json
 import logging
-from pydantic import ValidationError
 from google.adk.agents import LlmAgent, Context
 from google.adk.workflow import node
 from agent.config import MODEL_NAME
@@ -86,7 +85,9 @@ async def run_llm_analyzer(payload: ScreenedPayload, ctx: Context) -> AnalysisRe
             result = AnalysisResult.model_validate(data)
             return result
         except Exception as e:
-            logger.warning(f"LLM JSON parsing attempt {attempt + 1} failed: {e}")
+            # Only the exception type: its message embeds the raw model output,
+            # which is shaped by the (untrusted) code under review.
+            logger.warning("LLM analysis attempt %d failed: %s", attempt + 1, type(e).__name__)
             if attempt == 0:
                 continue
             else:
@@ -95,7 +96,10 @@ async def run_llm_analyzer(payload: ScreenedPayload, ctx: Context) -> AnalysisRe
                     # Fail closed: an unanalyzed file must not be reported as safe
                     cvss_score=4.0,
                     line_numbers=[],
-                    description=f"Manual review required. LLM output parsing failed: {str(e)}"
+                    description=(
+                        "Manual review required. Automated analysis failed: "
+                        "the model did not return a valid result."
+                    ),
                 )
 
 

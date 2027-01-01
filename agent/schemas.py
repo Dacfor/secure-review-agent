@@ -1,5 +1,8 @@
-from pydantic import BaseModel, HttpUrl
+import re
+from pydantic import BaseModel, Field, HttpUrl, field_validator
 from typing import Literal
+
+MAX_DESCRIPTION_LENGTH = 1000
 
 
 class InputRequest(BaseModel):
@@ -26,10 +29,29 @@ class ScreenedPayload(BaseModel):
 
 
 class AnalysisResult(BaseModel):
+    """One finding. Built from LLM output, so every field is untrusted input."""
+
     vuln_type: str
-    cvss_score: float
-    line_numbers: list[int]
+    # A score outside 0-10 (or NaN, which compares False with every threshold)
+    # is rejected: it would otherwise be routed as LOW and skip human review.
+    cvss_score: float = Field(ge=0.0, le=10.0, allow_inf_nan=False)
+    line_numbers: list[int] = Field(max_length=500)
     description: str
+
+    @field_validator("vuln_type")
+    @classmethod
+    def _normalize_vuln_type(cls, value: str) -> str:
+        """Reduce the label to A-Z, 0-9 and underscores (e.g. 'SQL Injection' -> 'SQL_INJECTION')."""
+        label = re.sub(r"[^A-Z0-9]+", "_", value.upper()).strip("_")[:64]
+        if not label:
+            raise ValueError("vuln_type must contain letters or digits")
+        return label
+
+    @field_validator("description")
+    @classmethod
+    def _bound_description(cls, value: str) -> str:
+        """Single line, bounded length: the text is shown to the reviewer and in the report."""
+        return " ".join(value.split())[:MAX_DESCRIPTION_LENGTH]
 
 
 class ReviewReport(BaseModel):
