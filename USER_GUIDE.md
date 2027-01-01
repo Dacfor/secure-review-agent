@@ -99,15 +99,19 @@ To expose the agent to **Cursor** or **Claude Desktop**:
 
 ---
 
-### Interface C: Command Line Live Tests
-Run the end-to-end local test script directly in your terminal to see the reports printed:
+### Interface C: Command Line Live Check
+`scripts/live_check.py` runs the built-in demo files through the whole graph with the model configured in `.env` and prints the reports. Ollama must be running. When a finding needs approval, the question is asked on the terminal.
 ```bash
 # Windows
-.venv\Scripts\python tests/test_mcp_live.py
+.venv\Scripts\python scripts/live_check.py
 
 # Unix
-make eval
+.venv/bin/python scripts/live_check.py
+
+# Other demo files
+.venv/bin/python scripts/live_check.py secret.py xss.py
 ```
+This is a manual check, not part of `pytest`.
 
 ---
 
