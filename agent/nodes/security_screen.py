@@ -3,11 +3,22 @@ from agent.schemas import CodePayload, ScreenedPayload
 from agent.config import MAX_FILE_SIZE_KB
 
 # --- PII patterns ---
+# The screened file is untrusted and can be 500 KB of anything (one line of
+# minified JS is enough). Each pattern must therefore run in linear time:
+#   * a lookbehind such as (?<![\w.+-]) lets a match start only at the
+#     beginning of a run of characters, not at every position inside it;
+#   * a possessive quantifier (++, Python 3.11+) never gives characters back,
+#     so a run that does not match is scanned once and abandoned.
+# Without them the email and JWT patterns took time quadratic in the length
+# of the run (about 10 s for 40 KB, effectively forever for 500 KB).
 PII_PATTERNS = [
     (r'(?i)(api[_-]?key|token|secret|password)\s*=\s*["\'][\w\-]{8,}["\']', "[REDACTED_SECRET]"),
-    (r'[\w.-]+@[\w.-]+\.\w{2,}', "[REDACTED_EMAIL]"),
-    (r'(192\.168\.|10\.\d+\.|172\.(1[6-9]|2\d|3[01])\.)\d+\.\d+', "[REDACTED_IP]"),
-    (r'eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+', "[REDACTED_JWT]"),
+    (r'(?<![\w.+-])[\w.+-]++@[\w-]+(?:\.[\w-]+)+', "[REDACTED_EMAIL]"),
+    (
+        r'(?<![\d.])(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?!\d)',
+        "[REDACTED_IP]",
+    ),
+    (r'(?<![\w-])eyJ[\w-]++\.eyJ[\w-]++\.[\w-]+', "[REDACTED_JWT]"),
 ]
 
 # --- Injection patterns ---
@@ -62,11 +73,11 @@ def run_security_screen(payload: CodePayload) -> ScreenedPayload:
             error_message=payload.error_message or "Unknown fetch error",
         )
 
-    # Size check
-    if payload.char_count > MAX_FILE_SIZE_KB * 1024:
-        raise ValueError(f"File too large: {payload.char_count} chars > {MAX_FILE_SIZE_KB}KB limit")
-
+    # Size check on the code itself, not on the count declared by the payload
     code = payload.raw_code
+    if len(code) > MAX_FILE_SIZE_KB * 1024:
+        raise ValueError(f"File too large: {len(code)} chars > {MAX_FILE_SIZE_KB}KB limit")
+
     pii_found = False
 
     # PII redaction
